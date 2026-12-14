@@ -150,6 +150,8 @@ public static class ClinicalOrderResultEndpoints
         var prior = await db.ClinicalOrderResults.SingleOrDefaultAsync(x => x.Id == resultId &&
             x.OrderId == orderId && x.OrganizationId == organizationId && x.BranchId == branch, ct);
         if (prior is null) return Results.NotFound();
+        if (order.StatusCode == ClinicalOrderStatuses.Completed && order.ResultReference != prior.Id.ToString())
+            return Results.Conflict(new { message = "Only the current completed result can be amended." });
         if (request.ResultTypeCode != prior.ResultTypeCode)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["resultTypeCode"] = ["An amendment must preserve the original result type."] });
         if (prior.StatusCode == ClinicalOrderResultStatuses.EnteredInError ||

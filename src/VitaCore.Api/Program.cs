@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.EntityFrameworkCore;
 using VitaCore.Api.Endpoints;
 using VitaCore.Api.Identity;
@@ -14,14 +15,37 @@ builder.Services.AddDbContext<VitaCoreDbContext>(options=>options.UseNpgsql(buil
 builder.Services.AddVitaCorePolicies();
 builder.Services.AddPlatformPolicies();
 var authority=builder.Configuration["Authentication:Authority"]; var audience=builder.Configuration["Authentication:Audience"];
-if(!string.IsNullOrWhiteSpace(authority)&&!string.IsNullOrWhiteSpace(audience))
+if(string.IsNullOrWhiteSpace(authority)||string.IsNullOrWhiteSpace(audience))
 {
-    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options=>{options.Authority=authority;options.Audience=audience;options.RequireHttpsMetadata=!builder.Environment.IsDevelopment();options.MapInboundClaims=false;});
+    if(!builder.Environment.IsEnvironment("Testing"))
+        throw new InvalidOperationException("Authentication:Authority and Authentication:Audience must be configured. VitaCore does not support an unauthenticated development bypass.");
+    builder.Services.AddAuthentication();
 }
-else builder.Services.AddAuthentication();
+else
+{
+    if(!Uri.TryCreate(authority,UriKind.Absolute,out var authorityUri) ||
+       (!builder.Environment.IsDevelopment() && authorityUri.Scheme!=Uri.UriSchemeHttps))
+        throw new InvalidOperationException("Authentication:Authority must be an absolute HTTPS issuer URL outside Development.");
+    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options=>
+    {
+        options.Authority=authority;
+        options.Audience=audience;
+        options.RequireHttpsMetadata=!builder.Environment.IsDevelopment();
+        options.MapInboundClaims=false;
+        options.TokenValidationParameters=new TokenValidationParameters
+        {
+            ValidateIssuer=true,
+            ValidateAudience=true,
+            ValidateLifetime=true,
+            ValidateIssuerSigningKey=true,
+            ClockSkew=TimeSpan.FromMinutes(2),
+            NameClaimType="name"
+        };
+    });
+}
 builder.Services.AddOpenApi();
 var origins=builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()??[];
-if(origins.Length>0)builder.Services.AddCors(options=>options.AddDefaultPolicy(policy=>policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+if(origins.Length>0)builder.Services.AddCors(options=>options.AddDefaultPolicy(policy=>policy.WithOrigins(origins).WithHeaders("Authorization","Content-Type","X-Organization-Id","X-Branch-Id","X-VitaCore-Bootstrap-Key").WithMethods("GET","POST","PUT","PATCH","DELETE","OPTIONS").AllowCredentials()));
 var app=builder.Build();
 app.UseExceptionHandler(); if(origins.Length>0)app.UseCors(); app.UseAuthentication(); app.UseMiddleware<TenantAccessMiddleware>(); app.UseAuthorization();
 if(app.Environment.IsDevelopment())app.MapOpenApi();

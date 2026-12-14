@@ -24,6 +24,9 @@ public static class OrganizationUserEndpoints
     }
     private static bool IsSelectedOrganization(HttpContext http,Guid organizationId)
         => Guid.TryParse(http.Request.Headers["X-Organization-Id"].FirstOrDefault(),out var selected)&&selected==organizationId;
+    private sealed record UserListRow(Guid MembershipId,Guid IdentityId,string? DisplayName,string? Email,bool IsActive,Guid RoleId,string RoleCode,string RoleName);
+    private sealed record BranchListRow(Guid MembershipId,Guid BranchId,string BranchName,string BranchCode);
+
     private static async Task<IResult> ListUsersAsync(Guid organizationId,HttpContext http,VitaCore.Infrastructure.Persistence.VitaCoreDbContext db,CancellationToken ct)
     {
         if(!IsSelectedOrganization(http,organizationId)) return Results.Forbid();
@@ -32,8 +35,21 @@ public static class OrganizationUserEndpoints
             join role in db.Roles.AsNoTracking() on membership.RoleId equals role.Id
             where membership.OrganizationId==organizationId
             orderby identity.DisplayName
-            select new{MembershipId=membership.Id,IdentityId=identity.Id,identity.DisplayName,identity.Email,membership.IsActive,RoleId=role.Id,RoleCode=role.Code,RoleName=role.Name}).ToListAsync(ct);
-        return Results.Ok(users);
+            select new UserListRow(membership.Id,identity.Id,identity.DisplayName,identity.Email,membership.IsActive,role.Id,role.Code,role.Name)).ToListAsync(ct);
+        var membershipIds=users.Select(x=>x.MembershipId).ToArray();
+        var branches=await (from link in db.BranchMemberships.AsNoTracking()
+            join branch in db.Branches.AsNoTracking() on link.BranchId equals branch.Id
+            where membershipIds.Contains(link.OrganizationMembershipId)&&link.IsActive&&branch.IsActive&&branch.OrganizationId==organizationId
+            orderby branch.Name
+            select new BranchListRow(link.OrganizationMembershipId,branch.Id,branch.Name,branch.Code)).ToListAsync(ct);
+        var response=users.Select(user=>new
+        {
+            user.MembershipId,user.IdentityId,user.DisplayName,user.Email,user.IsActive,
+            user.RoleId,user.RoleCode,user.RoleName,
+            Branches=branches.Where(branch=>branch.MembershipId==user.MembershipId)
+                .Select(branch=>new{branch.BranchId,branch.BranchName,branch.BranchCode}).ToArray()
+        }).ToArray();
+        return Results.Ok(response);
     }
     private static async Task<IResult> ListRolesAsync(Guid organizationId,HttpContext http,VitaCore.Infrastructure.Persistence.VitaCoreDbContext db,CancellationToken ct)
     {

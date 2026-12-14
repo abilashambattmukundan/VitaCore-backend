@@ -58,3 +58,23 @@ User creation requires `issuerTenantId`, `subjectObjectId`, `roleId` and `branch
 - `400` — invalid organization, role, branch or request data.
 
 Do not connect patient, clinical, billing or workforce screens to guessed endpoints. Those contracts will be added feature-by-feature with authorization, consent and audit requirements.
+
+
+## Identity response contract
+
+`GET /identity/me` returns:
+- `identityId`, `issuerTenantId`, `displayName`, `email`.
+- `organizations[]` with organization ID/name/slug, membership ID, role code/name, effective permission codes and authorized branches.
+- `selectedOrganizationId` and `selectedBranchId`, reflecting the request selectors when supplied.
+
+The frontend must use the returned organization and branch lists as the available selector options. It must never treat a cached selection as authorization; every API request is independently checked by the server.
+
+## Organization user list response
+
+`GET /organizations/{organizationId}/users` returns each membership with identity and role details plus its active branch grants:
+`branches: [{ branchId, branchName, branchCode }]`.
+The list is scoped to the selected organization. Only active branch grants to active branches are returned.
+
+## Authentication configuration and CORS
+
+Outside the automated Testing environment, the API fails fast when either OIDC Authority or Audience is missing. There is no anonymous or development-token bypass. Configure the API registration to issue access tokens for the configured audience and ensure the SPA requests that API scope. Configure explicit frontend origins in `Cors:AllowedOrigins`; credentials are enabled only for those origins. Allowed request headers include Authorization and the organization/branch selectors.

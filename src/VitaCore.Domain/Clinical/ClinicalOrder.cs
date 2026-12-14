@@ -165,7 +165,7 @@ public sealed class ClinicalOrder : Entity
             throw new InvalidOperationException("Medication safety review and explicit prescriber authorization are required before submission.");
         StatusCode = ClinicalOrderStatuses.Submitted;
         SubmittedAtUtc = now ?? DateTimeOffset.UtcNow;
-        BumpVersion(SubmittedAtUtc);
+        BumpVersion(SubmittedAtUtc.Value);
     }
 
     public void Assign(string departmentCode, Guid? assignedToIdentityId, DateTimeOffset? now = null)
@@ -186,7 +186,7 @@ public sealed class ClinicalOrder : Entity
         AcceptedByIdentityId = actorIdentityId;
         AcceptedAtUtc = now ?? DateTimeOffset.UtcNow;
         StatusCode = ClinicalOrderStatuses.Accepted;
-        BumpVersion(AcceptedAtUtc);
+        BumpVersion(AcceptedAtUtc.Value);
     }
 
     public void Start(DateTimeOffset? now = null)
@@ -194,7 +194,7 @@ public sealed class ClinicalOrder : Entity
         RequireStatus(ClinicalOrderStatuses.Accepted);
         StatusCode = ClinicalOrderStatuses.InProgress;
         StartedAtUtc = now ?? DateTimeOffset.UtcNow;
-        BumpVersion(StartedAtUtc);
+        BumpVersion(StartedAtUtc.Value);
     }
 
     public void Complete(Guid actorIdentityId, string? resultReference, DateTimeOffset? now = null)
@@ -209,7 +209,7 @@ public sealed class ClinicalOrder : Entity
         ResultReference = Normalize(resultReference);
         StatusCode = ClinicalOrderStatuses.Completed;
         CompletedAtUtc = now ?? DateTimeOffset.UtcNow;
-        BumpVersion(CompletedAtUtc);
+        BumpVersion(CompletedAtUtc.Value);
     }
 
     public void Reject(Guid actorIdentityId, string reason, DateTimeOffset? now = null)
@@ -220,7 +220,7 @@ public sealed class ClinicalOrder : Entity
         LastTransitionReason = RequiredReason(reason);
         StatusCode = ClinicalOrderStatuses.Rejected;
         RejectedAtUtc = now ?? DateTimeOffset.UtcNow;
-        BumpVersion(RejectedAtUtc);
+        BumpVersion(RejectedAtUtc.Value);
     }
 
     public void Cancel(Guid actorIdentityId, string reason, DateTimeOffset? now = null)
@@ -231,7 +231,7 @@ public sealed class ClinicalOrder : Entity
         LastTransitionReason = RequiredReason(reason);
         StatusCode = ClinicalOrderStatuses.Cancelled;
         CancelledAtUtc = now ?? DateTimeOffset.UtcNow;
-        BumpVersion(CancelledAtUtc);
+        BumpVersion(CancelledAtUtc.Value);
     }
 
     public void RecordSafetyAssessment(string statusCode, string? assessmentReference, DateTimeOffset? now = null)
@@ -259,7 +259,7 @@ public sealed class ClinicalOrder : Entity
             throw new InvalidOperationException("A successful, referenced medication safety assessment is required.");
         AuthorizedByIdentityId = prescriberIdentityId;
         AuthorizedAtUtc = now ?? DateTimeOffset.UtcNow;
-        BumpVersion(AuthorizedAtUtc);
+        BumpVersion(AuthorizedAtUtc.Value);
     }
 
     private void RequireStatus(string expected)

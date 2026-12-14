@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
 
 namespace VitaCore.Tests.Api;
 
@@ -20,6 +21,12 @@ public sealed class IntegrationTestFactory : WebApplicationFactory<Program>
             throw new InvalidOperationException("VITACORE_TEST_CONNECTION must point to a dedicated, disposable PostgreSQL test database.");
 
         builder.UseEnvironment("Testing");
+        builder.ConfigureLogging(logging =>
+        {
+            logging.ClearProviders();
+            logging.AddConsole();
+            logging.SetMinimumLevel(LogLevel.Information);
+        });
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:VitaCore"] = connection,

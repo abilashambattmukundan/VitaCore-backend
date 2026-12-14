@@ -143,7 +143,7 @@ public static class ClinicalEndpoints
         if (encounter.StatusCode != ClinicalEncounterStatuses.InProgress) return Results.Conflict(new { message = "Observations cannot be added to a closed encounter." });
         var actor = await CurrentIdentityAsync(http, db, ct); if (actor is null) return Results.Forbid();
         ClinicalObservation row;
-        try { row = new ClinicalObservation(organizationId, encounterId, actor, request.Code, request.Display, request.NumericValue, request.TextValue, request.Unit, request.EffectiveAtUtc ?? DateTimeOffset.UtcNow); }
+        try { row = new ClinicalObservation(organizationId, encounterId, actor.Value, request.Code, request.Display, request.NumericValue, request.TextValue, request.Unit, request.EffectiveAtUtc ?? DateTimeOffset.UtcNow); }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["observation"] = [ex.Message] }); }
         db.ClinicalObservations.Add(row);
         await AddAuditAsync(http, db, organizationId, "CLINICAL_OBSERVATION_RECORDED", "ClinicalObservation", row.Id, ct);
@@ -168,7 +168,7 @@ public static class ClinicalEndpoints
         if (encounter.StatusCode != ClinicalEncounterStatuses.InProgress) return Results.Conflict(new { message = "Notes cannot be added to a closed encounter." });
         var actor = await CurrentIdentityAsync(http, db, ct); if (actor is null) return Results.Forbid();
         ClinicalNote row;
-        try { row = new ClinicalNote(organizationId, encounterId, actor, request.NoteType, request.Subjective, request.Objective, request.Assessment, request.Plan); }
+        try { row = new ClinicalNote(organizationId, encounterId, actor.Value, request.NoteType, request.Subjective, request.Objective, request.Assessment, request.Plan); }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["note"] = [ex.Message] }); }
         db.ClinicalNotes.Add(row);
         await AddAuditAsync(http, db, organizationId, "CLINICAL_NOTE_DRAFT_CREATED", "ClinicalNote", row.Id, ct);
@@ -186,7 +186,7 @@ public static class ClinicalEndpoints
         var note = await db.ClinicalNotes.SingleOrDefaultAsync(x => x.Id == noteId && x.OrganizationId == organizationId && x.EncounterId == encounterId, ct);
         if (note is null) return Results.NotFound();
         var actor = await CurrentIdentityAsync(http, db, ct); if (actor is null) return Results.Forbid();
-        try { note.Sign(actor); } catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+        try { note.Sign(actor.Value); } catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
         await AddAuditAsync(http, db, organizationId, "CLINICAL_NOTE_SIGNED", "ClinicalNote", note.Id, ct);
         await db.SaveChangesAsync(ct);
         return Results.Ok(new ClinicalNoteResponse(note.Id, note.EncounterId, note.AuthoredByIdentityId, note.SignedByIdentityId, note.NoteType, note.Subjective, note.Objective, note.Assessment, note.Plan, note.StatusCode, note.SignedAtUtc));
@@ -210,7 +210,7 @@ public static class ClinicalEndpoints
         if (request.IsPrimary && await db.ClinicalDiagnoses.AnyAsync(x => x.OrganizationId == organizationId && x.EncounterId == encounterId && x.IsPrimary, ct))
             return Results.Conflict(new { message = "A primary diagnosis already exists for this encounter." });
         ClinicalDiagnosis row;
-        try { row = new ClinicalDiagnosis(organizationId, encounterId, actor, request.CodingSystem, request.Code, request.Display, request.CategoryCode, request.IsPrimary); }
+        try { row = new ClinicalDiagnosis(organizationId, encounterId, actor.Value, request.CodingSystem, request.Code, request.Display, request.CategoryCode, request.IsPrimary); }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["diagnosis"] = [ex.Message] }); }
         db.ClinicalDiagnoses.Add(row);
         await AddAuditAsync(http, db, organizationId, "CLINICAL_DIAGNOSIS_RECORDED", "ClinicalDiagnosis", row.Id, ct);
@@ -235,7 +235,7 @@ public static class ClinicalEndpoints
         if (encounter.StatusCode != ClinicalEncounterStatuses.InProgress) return Results.Conflict(new { message = "Medication plans cannot be added to a closed encounter." });
         var actor = await CurrentIdentityAsync(http, db, ct); if (actor is null) return Results.Forbid();
         ClinicalMedicationPlan row;
-        try { row = new ClinicalMedicationPlan(organizationId, encounterId, actor, request.MedicationDisplay, request.MedicationCode, request.Dose, request.Route, request.Frequency, request.Duration, request.Quantity, request.Instructions); }
+        try { row = new ClinicalMedicationPlan(organizationId, encounterId, actor.Value, request.MedicationDisplay, request.MedicationCode, request.Dose, request.Route, request.Frequency, request.Duration, request.Quantity, request.Instructions); }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["medicationPlan"] = [ex.Message] }); }
         db.ClinicalMedicationPlans.Add(row);
         await AddAuditAsync(http, db, organizationId, "CLINICAL_MEDICATION_PLAN_DRAFTED", "ClinicalMedicationPlan", row.Id, ct);

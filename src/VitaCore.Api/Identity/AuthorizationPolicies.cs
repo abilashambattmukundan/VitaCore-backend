@@ -43,8 +43,19 @@ public static class AuthorizationPolicies
         if (context.Resource is not HttpContext http ||
             http.Items[typeof(AccessSnapshot).FullName!] is not AccessSnapshot access)
             return false;
+
         var selected = http.Request.Headers["X-Organization-Id"].FirstOrDefault();
-        if (!Guid.TryParse(selected, out var organizationId)) return false;
+        if (!Guid.TryParse(selected, out var organizationId))
+            return false;
+
+        // A tenant selector is never sufficient on its own: it must match both
+        // the resolved membership and the tenant in the route, when present.
+        var routeOrganization = http.Request.RouteValues["organizationId"]?.ToString();
+        if (!string.IsNullOrWhiteSpace(routeOrganization) &&
+            (!Guid.TryParse(routeOrganization, out var routeOrganizationId) ||
+             routeOrganizationId != organizationId))
+            return false;
+
         return access.Organizations.Any(x =>
             x.OrganizationId == organizationId &&
             x.Permissions.Contains(permission, StringComparer.Ordinal));

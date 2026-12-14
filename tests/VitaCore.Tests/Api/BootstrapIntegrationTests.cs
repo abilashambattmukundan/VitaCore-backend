@@ -663,6 +663,122 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.SendAsync(queueAfterRevoke)).StatusCode);
     }
 
+    [Fact]
+    public async Task Laboratory_order_requires_final_result_and_amendment_updates_current_result_reference()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        Guid identityId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+            identityId = (await db.ExternalIdentities.SingleAsync()).Id;
+        }
+
+        using var createPatient = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId,
+            new { medicalRecordNumber = "MRN-RESULT-1", givenName = "Meera", familyName = "Das",
+                dateOfBirth = new DateOnly(1986, 2, 17), preferredName = (string?)null,
+                phone = (string?)null, email = (string?)null });
+        var patientResponse = await _client.SendAsync(createPatient);
+        Assert.Equal(HttpStatusCode.Created, patientResponse.StatusCode);
+        var patient = await patientResponse.Content.ReadFromJsonAsync<PatientSummaryResponse>();
+        Assert.NotNull(patient);
+
+        using var createEncounter = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/clinical/encounters", organizationId, branchId,
+            new { patientId = patient.Id, encounterNumber = "ENC-RESULT-1", encounterType = "OUTPATIENT",
+                reason = "Laboratory follow-up", occurredAtUtc = DateTimeOffset.UtcNow });
+        var encounterResponse = await _client.SendAsync(createEncounter);
+        Assert.Equal(HttpStatusCode.Created, encounterResponse.StatusCode);
+        var encounter = await encounterResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var encounterId = encounter.GetProperty("id").GetGuid();
+
+        using var createDepartment = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/departments", organizationId, branchId,
+            new { departmentCode = "LAB", displayName = "Laboratory" });
+        var departmentResponse = await _client.SendAsync(createDepartment);
+        Assert.Equal(HttpStatusCode.Created, departmentResponse.StatusCode);
+        var department = await departmentResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var departmentId = department.GetProperty("id").GetGuid();
+
+        using var grant = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/departments/{departmentId}/memberships",
+            organizationId, branchId, new { externalIdentityId = identityId });
+        Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(grant)).StatusCode);
+
+        using var createOrder = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders", organizationId, branchId,
+            new { patientId = patient.Id, encounterId, orderNumber = "ORD-LAB-RESULT-1",
+                categoryCode = "LABORATORY", display = "Complete blood count", priorityCode = "ROUTINE",
+                codeSystem = (string?)null, orderCode = (string?)null, indication = "Clinical follow-up",
+                instructions = (string?)null, departmentCode = "LAB", medicationDoseValue = (string?)null,
+                medicationDoseUnit = (string?)null, medicationRouteCode = (string?)null,
+                medicationFrequencyCode = (string?)null, medicationDuration = (string?)null,
+                medicationQuantity = (decimal?)null, medicationQuantityUnit = (string?)null });
+        createOrder.Headers.Add("Idempotency-Key", "lab-result-order-1");
+        var orderResponse = await _client.SendAsync(createOrder);
+        Assert.Equal(HttpStatusCode.Created, orderResponse.StatusCode);
+        var order = await orderResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var orderId = order.GetProperty("id").GetGuid();
+
+        using var submit = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/submit", organizationId, branchId);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(submit)).StatusCode);
+
+        using var assign = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/assign", organizationId, branchId,
+            new { departmentCode = "LAB", assignedToIdentityId = identityId });
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(assign)).StatusCode);
+
+        using var accept = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/accept", organizationId, branchId);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(accept)).StatusCode);
+
+        using var start = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/start", organizationId, branchId);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(start)).StatusCode);
+
+        using var createResult = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/results", organizationId, branchId,
+            new { resultTypeCode = "VALUE", statusCode = "FINAL", display = "Haemoglobin",
+                resultCode = "HGB", value = "13.8", unit = "g/dL", interpretationCode = "NORMAL",
+                summary = "Within expected reference range.", sourceCode = "MANUAL",
+                sourceReference = (string?)null, observedAtUtc = DateTimeOffset.UtcNow });
+        var resultResponse = await _client.SendAsync(createResult);
+        Assert.Equal(HttpStatusCode.Created, resultResponse.StatusCode);
+        var result = await resultResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var resultId = result.GetProperty("id").GetGuid();
+
+        using var complete = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/complete", organizationId, branchId,
+            new { resultReference = resultId.ToString(), reason = (string?)null });
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(complete)).StatusCode);
+
+        using var amendResult = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{resultId}/amend",
+            organizationId, branchId, new { resultTypeCode = "VALUE", display = "Haemoglobin",
+                resultCode = "HGB", value = "13.9", unit = "g/dL", interpretationCode = "NORMAL",
+                summary = "Corrected result after verification.", sourceCode = "MANUAL",
+                sourceReference = (string?)null, observedAtUtc = DateTimeOffset.UtcNow,
+                amendmentReason = "Verified transcription correction." });
+        var amendmentResponse = await _client.SendAsync(amendResult);
+        Assert.Equal(HttpStatusCode.Created, amendmentResponse.StatusCode);
+        var amendment = await amendmentResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var amendmentId = amendment.GetProperty("id").GetGuid();
+        Assert.Equal(resultId, amendment.GetProperty("supersedesResultId").GetGuid());
+
+        using var getOrder = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}", organizationId, branchId);
+        var currentOrderResponse = await _client.SendAsync(getOrder);
+        Assert.Equal(HttpStatusCode.OK, currentOrderResponse.StatusCode);
+        var currentOrder = await currentOrderResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(amendmentId.ToString(), currentOrder.GetProperty("resultReference").GetString());
+    }
+
     private static HttpRequestMessage CreatePatientRequest(
         HttpMethod method, string path, Guid organizationId, Guid branchId, object? body = null)
     {

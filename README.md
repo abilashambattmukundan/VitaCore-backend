@@ -2,38 +2,22 @@
 
 Configurable healthcare platform backend built with .NET 10, PostgreSQL and Clean Architecture.
 
-## Status
+## Current foundation
 
-Repository foundation is being established. This is not a production-ready clinical system. No real patient data, identity provider credentials, payment credentials or external clinical-system credentials belong in this repository.
+- Clean Architecture solution split into Domain, Application, Infrastructure and API projects.
+- PostgreSQL / EF Core persistence model for organizations, branches, external identities, roles, permissions, organization memberships, branch memberships and audit events.
+- OIDC/JWT bearer validation configuration with no development token bypass.
+- Server-side membership resolution using validated `tid` + `oid` claims; email is never an authorization key.
+- Organization and branch header selectors are checked against resolved memberships.
+- `GET /api/v1/identity/me`, liveness/readiness endpoints and development OpenAPI.
+- Docker Compose PostgreSQL, environment template, initial domain tests and GitHub Actions validation.
 
-## Architecture
+## Important boundaries
 
-- **Domain** — healthcare organisation, branch, identity and membership concepts.
-- **Application** — use cases, contracts, tenant context and authorization abstractions.
-- **Infrastructure** — PostgreSQL persistence, EF Core mappings and repository implementations.
-- **API** — versioned HTTP endpoints, authentication, tenant resolution, health checks and OpenAPI.
-- **Tests** — domain/application tests and API integration tests as the platform grows.
+This is the initial backend foundation, not a production-ready clinical system. There are no seed identities, patient records, clinical workflows, migrations, production audit writer, consent enforcement, identity-provider tenant configuration or connected external systems. Do not place real patient data or credentials in this repository.
 
-## First delivery scope
+## Local development
 
-1. Secure identity boundary based on validated OIDC/JWT claims (`tid` + `oid`).
-2. Server-side organization membership and branch access resolution.
-3. `/api/v1/identity/me` effective-access contract.
-4. Tenant/branch-aware persistence foundation and audit event model.
-5. CI validation and documented local setup.
+Requires .NET 10 SDK and PostgreSQL 16+. Start the database with `docker compose up -d postgres`, configure connection/authentication settings using environment variables or .NET user-secrets, then run `dotnet restore VitaCore.sln`, `dotnet build VitaCore.sln` and `dotnet test VitaCore.sln`.
 
-Clinical workflows will be added only after their authorization, consent, audit and data-governance contracts are defined.
-
-## Local prerequisites
-
-- .NET 10 SDK
-- PostgreSQL 16+
-- Docker (optional, for local PostgreSQL)
-
-## Configuration
-
-Copy `.env.example` values into environment variables or use .NET user-secrets. Never commit real secrets.
-
-## Development
-
-See [docs/development.md](docs/development.md) and [docs/architecture.md](docs/architecture.md).
+See [docs/development.md](docs/development.md), [docs/architecture.md](docs/architecture.md) and [docs/frontend-integration-contract.md](docs/frontend-integration-contract.md).

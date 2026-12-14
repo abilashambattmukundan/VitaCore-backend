@@ -758,10 +758,6 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OrderId");
 
-                    b.HasIndex("OrganizationId");
-
-                    b.HasIndex("ResultId");
-
                     b.HasIndex("ResultId", "AcknowledgedByIdentityId")
                         .IsUnique();
 

@@ -10,18 +10,19 @@ IN PROGRESS — the first order-lifecycle slice is implemented on the backend an
 - Medication order submission requires a referenced passed safety assessment and explicit prescriber authorization. The public API deliberately returns a blocked/unavailable response because a governed medication safety service and server-side prescriber credential verification are not yet connected.
 - Stage 4B: append-only allergy statements with source, reaction, severity, clinical status, recorder, verification state and verifier attribution; unverified statements remain explicitly unverified. Patient-level review is explicit: UNKNOWN until a review is started, then REVIEWED_NO_KNOWN_ALLERGIES or ALLERGIES_RECORDED. A negative decision is rejected if any active allergy assertion remains, including an unverified one; a positive decision requires at least one verified active allergy and no remaining unverified active allergy statements.
 - Stage 4B first slice: versioned medication reconciliation snapshots and source-aware medication statements, with explicit reviewer attribution and immutable reviewed snapshots. Medication review requires an explicit REVIEWED_NO_CURRENT_MEDICATION or MEDICATIONS_RECORDED decision; the backend rejects a negative decision when a current medication statement exists and rejects a positive decision without one.
-- Branch-scoped allergy and medication reconciliation API routes, dedicated permission codes, audit events, PostgreSQL migration and domain tests are present.
+- Branch-scoped allergy and medication reconciliation API routes, dedicated permission codes, audited reads/writes, PostgreSQL migration, domain tests and API integration tests are present.
 - Frontend encounter workspace includes a permission-gated allergy and medication reconciliation panel backed by typed API services. It warns that absent allergy/medication data is not evidence of a negative history.
 - Encounter workspace has a typed order API provider and order composer/timeline. Diagnostic completion requires a result reference.
-- Backend CI passed: build, 28 tests, EF migration discovery, idempotent migration SQL and application of all migrations to disposable PostgreSQL 16. Frontend CI passed: tests, lint, typecheck and production build.
+- Stage 4C: branch-scoped clinical department directory, active department membership grants/revocations, member rosters, and department-specific order queues. Queue access requires active department membership. Assignment and order acceptance/execution are restricted to department members; assigned identities must also retain active organization and branch membership.
+- Frontend includes a permission-gated department workspace for department administration, membership management and queue viewing. Queue-only users receive only their own department list.
+- Backend CI passed on the current feature branch: build, 39 tests (including PostgreSQL API integration), EF migration discovery, idempotent migration SQL and application of all seven migrations to disposable PostgreSQL 16. Frontend CI is being revalidated after the department workspace addition.
 
 ### Remaining before Stage 4 closeout
-- Complete allergy reconciliation header/state workflow, including explicit UNKNOWN, RECONCILIATION_REQUIRED, REVIEWED_NO_KNOWN_ALLERGIES and ALLERGIES_RECORDED decisions. The current slice verifies individual allergy assertions but does not yet persist a patient-level negative-allergy review decision.
 - Allergy statement correction/amendment linkage and reviewer credential governance.
 - Prescriber credential/privilege verification and a governed, versioned medication safety assessment service.
-- Department-owned queues and assignment/acceptance/acknowledgement controls with department membership enforcement.
+- Department-specific acknowledgement, SLA/escalation and on-call routing controls beyond the current accept/start/complete lifecycle.
 - Result linkage, amendments/replacement orders, cancellation reason enforcement across all transitions, consent-purpose checks, concurrency and idempotency integration tests.
-- Frontend department queues, patient-level allergy review decision UI, medication safety review screens and end-to-end API tests.
+- Frontend result review, amendment/replacement, safety assessment and full end-to-end lifecycle screens.
 - External pharmacy/LIS/PACS integrations remain out of scope until configured and independently validated.
 
 ## Goals
@@ -87,11 +88,16 @@ All routes are under /api/v1/organizations/{organizationId}. Require validated O
 - POST /orders/{orderId}/medication-safety-assessments — request and persist a versioned assessment; unavailable service blocks authorization.
 - POST /orders/{orderId}/authorize-medication — explicit privileged clinician authorization only after all mandatory gates pass.
 
-### Department work queues
-- GET /departments/{departmentCode}/orders?status= — branch-scoped queue for the owning department.
-- POST /orders/{orderId}/assign — assign to a department/work queue with actor and reason.
-- POST /orders/{orderId}/acknowledge — record department acknowledgement.
-- Department completion links results or execution records to the originating order; result ownership remains with the appropriate clinical service.
+### Department work queues (implemented first slice)
+- GET /departments — active branch department directory (DEPARTMENT.READ).
+- GET /departments/my — current actor's active department list (ORDER.DEPARTMENT_QUEUE_READ).
+- POST /departments — create a branch department (DEPARTMENT.MANAGE).
+- GET/POST /departments/{departmentId}/memberships — list or grant department membership.
+- DELETE /departments/{departmentId}/memberships/{membershipId} — revoke membership.
+- GET /departments/{departmentId}/queue — membership-scoped submitted/accepted/in-progress order queue.
+- POST /orders/{orderId}/assign — requires active department membership for the actor and, when assigned, the target identity.
+- POST /orders/{orderId}/accept, /start, /complete and /reject — require active membership in the order's owning department.
+- Cancel remains separately permission-gated. Result ownership remains with the appropriate clinical service.
 
 ## Planned permissions
 Use explicit server-side permissions, not UI roles or client-supplied claims:
@@ -99,6 +105,7 @@ Use explicit server-side permissions, not UI roles or client-supplied claims:
 - ORDER.DEPARTMENT_ACCEPT, ORDER.DEPARTMENT_EXECUTE.
 - MEDICATION.RECONCILE, MEDICATION.SAFETY_REVIEW, MEDICATION.AUTHORIZE.
 - ALLERGY.READ, ALLERGY.MANAGE, ALLERGY.VERIFY.
+- DEPARTMENT.READ, DEPARTMENT.MANAGE, ORDER.DEPARTMENT_QUEUE_READ.
 
 Prescribing/medication authorization privileges are separate from general clinical write access. Department staff do not gain prescriber privileges by accepting or executing orders.
 

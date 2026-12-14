@@ -553,6 +553,30 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(HttpStatusCode.OK, positiveResponse.StatusCode);
         var positiveResult = await positiveResponse.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("ALLERGIES_RECORDED", positiveResult.GetProperty("statusCode").GetString());
+
+        using var missingCorrectionReason = CreatePatientRequest(HttpMethod.Post,
+            patientPath + $"/allergies/{allergyId}/entered-in-error", organizationId, branchId,
+            new { reason = " " });
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.SendAsync(missingCorrectionReason)).StatusCode);
+
+        using var enterInError = CreatePatientRequest(HttpMethod.Post,
+            patientPath + $"/allergies/{allergyId}/entered-in-error", organizationId, branchId,
+            new { reason = "The statement was recorded against the wrong patient." });
+        var enteredInErrorResponse = await _client.SendAsync(enterInError);
+        Assert.Equal(HttpStatusCode.OK, enteredInErrorResponse.StatusCode);
+        var enteredInError = await enteredInErrorResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("ENTERED_IN_ERROR", enteredInError.GetProperty("verificationStatusCode").GetString());
+        Assert.Equal("The statement was recorded against the wrong patient.",
+            enteredInError.GetProperty("enteredInErrorReason").GetString());
+        Assert.NotEqual(Guid.Empty, enteredInError.GetProperty("enteredInErrorByIdentityId").GetGuid());
+        Assert.True(enteredInError.GetProperty("enteredInErrorAtUtc").GetDateTimeOffset() > DateTimeOffset.MinValue);
+
+        using var listAfterCorrection = CreatePatientRequest(HttpMethod.Get,
+            patientPath + "/allergy-reconciliation", organizationId, branchId);
+        var correctionReviewResponse = await _client.SendAsync(listAfterCorrection);
+        Assert.Equal(HttpStatusCode.OK, correctionReviewResponse.StatusCode);
+        var correctionReview = await correctionReviewResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("RECONCILIATION_REQUIRED", correctionReview.GetProperty("currentStatus").GetString());
     }
 
     [Fact]

@@ -198,7 +198,7 @@ public sealed class PatientMedicationStatement : Entity
         StatusCode = string.IsNullOrWhiteSpace(statusCode) ? throw new ArgumentException("Medication status is required.") : statusCode.Trim().ToUpperInvariant();
         if (StatusCode is not (MedicationStatementStatuses.Reported or MedicationStatementStatuses.Taking or MedicationStatementStatuses.NotTaking or MedicationStatementStatuses.OnHold or MedicationStatementStatuses.Discontinued))
             throw new ArgumentException("Unsupported medication statement status.");
-        SourceCode = string.IsNullOrWhiteSpace(sourceCode) ? throw new ArgumentException("Medication source is required.") : sourceCode.Trim().ToUpperInvariant();
+        SourceCode = string.IsNullOrWhiteSpace(sourceCode) || sourceCode.Trim().Length > 40 ? throw new ArgumentException("Medication source is required and must not exceed 40 characters.") : sourceCode.Trim().ToUpperInvariant();
         Dose = Optional(dose, 100); Route = Optional(route, 80); Frequency = Optional(frequency, 100);
         EffectiveFromUtc = effectiveFromUtc; EffectiveToUtc = effectiveToUtc;
         if (effectiveFromUtc.HasValue && effectiveToUtc.HasValue && effectiveToUtc < effectiveFromUtc)

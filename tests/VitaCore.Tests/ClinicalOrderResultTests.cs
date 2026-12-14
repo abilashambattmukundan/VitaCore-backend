@@ -41,6 +41,27 @@ public sealed class ClinicalOrderResultTests
     }
 
     [Fact]
+    public void Entering_current_completed_result_in_error_reopens_order()
+    {
+        var actor = Guid.NewGuid();
+        var order = new ClinicalOrder(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            actor, "ORD-RESULT-2", ClinicalOrderCategories.Imaging, "Chest image", "ROUTINE",
+            null, null, "Clinical follow-up", null, "idempotency-2", "RAD",
+            null, null, null, null, null, null, null);
+        order.Submit();
+        order.Accept(actor);
+        order.Start();
+        var resultReference = Guid.NewGuid().ToString();
+        order.Complete(actor, resultReference);
+        order.InvalidateCurrentResultReference(actor, resultReference, "Wrong patient image linked.");
+
+        Assert.Equal(ClinicalOrderStatuses.InProgress, order.StatusCode);
+        Assert.Null(order.ResultReference);
+        Assert.Null(order.CompletedAtUtc);
+        Assert.Null(order.CompletedByIdentityId);
+    }
+
+    [Fact]
     public void Completed_order_can_update_current_result_reference_after_amendment()
     {
         var actor = Guid.NewGuid();

@@ -90,6 +90,7 @@ public static class PatientFamilyEndpoints
         if (await db.PatientFamilies.AnyAsync(x => x.OrganizationId == organizationId && x.FamilyNumber == family.FamilyNumber, ct))
             return Results.Conflict(new { message = "Family number already exists in this organization." });
         PatientFamilyMember? initialMember = null;
+        Patient? initialPatient = null;
         if (request.PatientId is Guid patientId)
         {
             if (string.IsNullOrWhiteSpace(request.RelationshipCode))
@@ -98,6 +99,7 @@ public static class PatientFamilyEndpoints
                 x.Id == patientId && x.OrganizationId == organizationId &&
                 x.BranchId == branchId && x.IsActive, ct);
             if (patient is null) return Results.NotFound();
+            initialPatient = patient;
             initialMember = new PatientFamilyMember(organizationId, family.Id, patient.Id,
                 request.RelationshipCode, request.IsPrimaryContact);
         }
@@ -114,10 +116,8 @@ public static class PatientFamilyEndpoints
         await db.SaveChangesAsync(ct);
         IReadOnlyList<PatientFamilyMemberResponse> members = initialMember is null
             ? []
-            : [new PatientFamilyMemberResponse(request.PatientId!.Value,
-                (await db.Patients.AsNoTracking().SingleAsync(x => x.Id == request.PatientId.Value, ct)).MedicalRecordNumber,
-                (await db.Patients.AsNoTracking().SingleAsync(x => x.Id == request.PatientId.Value, ct)).GivenName,
-                (await db.Patients.AsNoTracking().SingleAsync(x => x.Id == request.PatientId.Value, ct)).FamilyName,
+            : [new PatientFamilyMemberResponse(initialPatient!.Id,
+                initialPatient.MedicalRecordNumber, initialPatient.GivenName, initialPatient.FamilyName,
                 initialMember.RelationshipCode, initialMember.IsPrimaryContact)];
         return Results.Created($"/api/v1/organizations/{organizationId}/patient-families/{family.Id}",
             new PatientFamilyResponse(family.Id, family.FamilyNumber, family.DisplayName, members));

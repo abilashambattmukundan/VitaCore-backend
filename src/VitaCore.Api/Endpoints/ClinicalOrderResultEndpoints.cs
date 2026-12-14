@@ -13,6 +13,7 @@ public sealed record CreateClinicalOrderResultRequest(
     string? SourceReference, DateTimeOffset? ObservedAtUtc);
 
 public sealed record EnterClinicalOrderResultInErrorRequest(string Reason);
+public sealed record AcknowledgeClinicalOrderResultRequest(string? Note);
 
 public sealed record AmendClinicalOrderResultRequest(
     string ResultTypeCode, string Display, string? ResultCode, string? Value,
@@ -29,7 +30,85 @@ public static class ClinicalOrderResultEndpoints
         group.MapPost("", CreateAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentExecute);
         group.MapPost("/{resultId:guid}/amend", AmendAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentExecute);
         group.MapPost("/{resultId:guid}/enter-in-error", EnterInErrorAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentExecute);
+        group.MapGet("/{resultId:guid}/acknowledgements", ListAcknowledgementsAsync).RequireAuthorization(AuthorizationPolicies.OrderRead);
+        group.MapPost("/{resultId:guid}/acknowledgements", AcknowledgeAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentReview);
         return endpoints;
+    }
+
+    private static object Map(ClinicalOrderResultAcknowledgement x) => new
+    {
+        x.Id, x.OrderId, x.ResultId, x.AcknowledgedByIdentityId, x.Note, x.AcknowledgedAtUtc
+    };
+
+    private static async Task<IResult> ListAcknowledgementsAsync(Guid organizationId, Guid orderId,
+        Guid resultId, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        var order = await db.ClinicalOrders.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.Id == orderId && x.OrganizationId == organizationId && x.BranchId == branch, ct);
+        if (order is null) return Results.NotFound();
+        var result = await db.ClinicalOrderResults.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.Id == resultId && x.OrderId == orderId && x.OrganizationId == organizationId &&
+            x.BranchId == branch, ct);
+        if (result is null) return Results.NotFound();
+        if (!await IsDepartmentMemberAsync(organizationId, branch, order.DepartmentCode, actor.Value, db, ct))
+            return Results.Forbid();
+        var rows = await db.ClinicalOrderResultAcknowledgements.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && x.BranchId == branch &&
+                x.OrderId == orderId && x.ResultId == resultId)
+            .OrderBy(x => x.AcknowledgedAtUtc).Take(100).ToListAsync(ct);
+        await AddAuditAsync(http, db, organizationId, actor.Value,
+            "CLINICAL_ORDER_RESULT_ACKNOWLEDGEMENTS_ACCESSED", resultId, ct);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(rows.Select(Map));
+    }
+
+    private static async Task<IResult> AcknowledgeAsync(Guid organizationId, Guid orderId,
+        Guid resultId, AcknowledgeClinicalOrderResultRequest request, HttpContext http,
+        VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        var order = await db.ClinicalOrders.SingleOrDefaultAsync(x =>
+            x.Id == orderId && x.OrganizationId == organizationId && x.BranchId == branch, ct);
+        if (order is null) return Results.NotFound();
+        var result = await db.ClinicalOrderResults.SingleOrDefaultAsync(x =>
+            x.Id == resultId && x.OrderId == orderId && x.OrganizationId == organizationId &&
+            x.BranchId == branch, ct);
+        if (result is null) return Results.NotFound();
+        if (!await IsDepartmentMemberAsync(organizationId, branch, order.DepartmentCode, actor.Value, db, ct))
+            return Results.Forbid();
+        if (result.RecordedByIdentityId == actor.Value)
+            return Results.Conflict(new { code = "RESULT_SELF_ACKNOWLEDGEMENT_BLOCKED",
+                message = "The result author cannot acknowledge their own result." });
+        if (result.StatusCode is not (ClinicalOrderResultStatuses.Final or ClinicalOrderResultStatuses.Amended) ||
+            order.ResultReference != result.Id.ToString())
+            return Results.Conflict(new { code = "RESULT_NOT_CURRENT_FINAL",
+                message = "Only the current final result can be acknowledged." });
+        if (request.Note?.Trim().Length > 1000)
+            return Results.ValidationProblem(new Dictionary<string, string[]> {
+                ["note"] = ["Acknowledgement note must not exceed 1000 characters."]
+            });
+        if (await db.ClinicalOrderResultAcknowledgements.AnyAsync(x =>
+            x.ResultId == resultId && x.AcknowledgedByIdentityId == actor.Value, ct))
+            return Results.Conflict(new { code = "RESULT_ALREADY_ACKNOWLEDGED",
+                message = "This identity has already acknowledged the current result." });
+        var acknowledgement = new ClinicalOrderResultAcknowledgement(organizationId, branch,
+            orderId, resultId, actor.Value, request.Note);
+        db.ClinicalOrderResultAcknowledgements.Add(acknowledgement);
+        await AddAuditAsync(http, db, organizationId, actor.Value,
+            "CLINICAL_ORDER_RESULT_ACKNOWLEDGED", acknowledgement.Id, ct);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException)
+        {
+            return Results.Conflict(new { code = "RESULT_ALREADY_ACKNOWLEDGED",
+                message = "This identity has already acknowledged the current result." });
+        }
+        return Results.Created($"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{resultId}/acknowledgements",
+            Map(acknowledgement));
     }
 
     private static bool TryBranch(HttpContext http, out Guid branchId) =>

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Microsoft.Extensions.DependencyInjection;
 using VitaCore.Infrastructure.Persistence;
 using VitaCore.Api.Endpoints;
@@ -1379,6 +1380,13 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         var events = await historyResponse.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(new[] { "ADMITTED", "TRANSFERRED", "DISCHARGE_REQUESTED", "DISCHARGED" },
             events.EnumerateArray().Select(x => x.GetProperty("eventCode").GetString()).ToArray());
+
+        var firstEventId = events.EnumerateArray().First().GetProperty("id").GetGuid();
+        await using var auditScope = _factory.Services.CreateAsyncScope();
+        var auditDb = auditScope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+        await Assert.ThrowsAsync<PostgresException>(async () =>
+            await auditDb.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE \"vitacore\".\"patient_admission_events\" SET \"Reason\" = 'tampered' WHERE \"Id\" = {firstEventId}"));
     }
 
 

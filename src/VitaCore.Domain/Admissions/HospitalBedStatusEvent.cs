@@ -17,6 +17,8 @@ public sealed class HospitalBedStatusEvent : Entity
         BranchId = branchId;
         BedId = bedId;
         ActorIdentityId = actorIdentityId;
+        if (!HospitalBedStatuses.IsValid(fromStatusCode) || !HospitalBedStatuses.IsValid(toStatusCode))
+            throw new ArgumentException("Invalid bed status transition.");
         FromStatusCode = fromStatusCode;
         ToStatusCode = toStatusCode;
         Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();

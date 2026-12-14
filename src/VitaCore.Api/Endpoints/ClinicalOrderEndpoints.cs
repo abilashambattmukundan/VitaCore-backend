@@ -271,7 +271,7 @@ public static class ClinicalOrderEndpoints
             var result = await db.ClinicalOrderResults.SingleOrDefaultAsync(x => x.Id == resultId &&
                 x.OrderId == orderId && x.OrganizationId == organizationId && x.BranchId == branch &&
                 x.PatientId == order.PatientId && x.EncounterId == order.EncounterId, ct);
-            if (result is null || !ClinicalOrderResultStatuses.IsFinal(result.StatusCode))
+            if (result is null || !ClinicalOrderResultStatuses.IsFinal(result.StatusCode) || order.ResultReference != resultId.ToString())
                 return Results.Conflict(new { message = "A final result belonging to this order is required." });
             var superseded = await db.ClinicalOrderResults.AnyAsync(x => x.SupersedesResultId == result.Id, ct);
             if (superseded) return Results.Conflict(new { message = "The selected result has been superseded. Use the latest final result." });

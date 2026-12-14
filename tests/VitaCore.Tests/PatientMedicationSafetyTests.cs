@@ -11,6 +11,27 @@ public sealed class PatientMedicationSafetyTests
     private readonly Guid _recorderId = Guid.NewGuid();
 
     [Fact]
+    public void Allergy_reconciliation_requires_explicit_and_consistent_negative_or_positive_decision()
+    {
+        var review = new PatientAllergyReconciliation(_organizationId, _branchId, _patientId,
+            _recorderId, "PATIENT_INTERVIEW", null, null);
+
+        Assert.Equal(PatientAllergyReconciliationStatuses.ReconciliationRequired, review.StatusCode);
+        Assert.Throws<InvalidOperationException>(() => review.Review(Guid.NewGuid(),
+            PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies, true));
+        Assert.Throws<InvalidOperationException>(() => review.Review(Guid.NewGuid(),
+            PatientAllergyReconciliationStatuses.AllergiesRecorded, false));
+
+        var reviewer = Guid.NewGuid();
+        review.Review(reviewer, PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies, false);
+        Assert.Equal(PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies, review.StatusCode);
+        Assert.Equal(reviewer, review.ReviewedByIdentityId);
+        Assert.NotNull(review.ReviewedAtUtc);
+        Assert.Throws<InvalidOperationException>(() => review.Review(reviewer,
+            PatientAllergyReconciliationStatuses.AllergiesRecorded, true));
+    }
+
+    [Fact]
     public void Allergy_statement_starts_unverified_and_requires_explicit_verification()
     {
         var allergy = new PatientAllergyStatement(_organizationId, _branchId, _patientId,

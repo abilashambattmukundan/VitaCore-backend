@@ -16,6 +16,14 @@ public static class AuthorizationPolicies
     public const string InsuranceManage = "insurance.manage";
     public const string ClinicalRead = "clinical.read";
     public const string ClinicalManage = "clinical.manage";
+    public const string OrderRead = "order.read";
+    public const string OrderCreate = "order.create";
+    public const string OrderSubmit = "order.submit";
+    public const string OrderDepartmentAccept = "order.department.accept";
+    public const string OrderDepartmentExecute = "order.department.execute";
+    public const string OrderCancel = "order.cancel";
+    public const string MedicationSafetyReview = "medication.safety.review";
+    public const string MedicationAuthorize = "medication.authorize";
 
     public static void AddVitaCorePolicies(this IServiceCollection services)
     {
@@ -30,6 +38,14 @@ public static class AuthorizationPolicies
             Add(options, InsuranceManage, "INSURANCE.MANAGE");
             Add(options, ClinicalRead, "CLINICAL.READ", "CLINICAL.MANAGE");
             Add(options, ClinicalManage, "CLINICAL.MANAGE");
+            Add(options, OrderRead, "ORDER.READ", "ORDER.CREATE", "ORDER.SUBMIT", "ORDER.DEPARTMENT_ACCEPT", "ORDER.DEPARTMENT_EXECUTE", "ORDER.CANCEL");
+            Add(options, OrderCreate, "ORDER.CREATE");
+            Add(options, OrderSubmit, "ORDER.SUBMIT");
+            Add(options, OrderDepartmentAccept, "ORDER.DEPARTMENT_ACCEPT");
+            Add(options, OrderDepartmentExecute, "ORDER.DEPARTMENT_EXECUTE");
+            Add(options, OrderCancel, "ORDER.CANCEL");
+            Add(options, MedicationSafetyReview, "MEDICATION.SAFETY_REVIEW");
+            Add(options, MedicationAuthorize, "MEDICATION.AUTHORIZE");
         });
     }
 

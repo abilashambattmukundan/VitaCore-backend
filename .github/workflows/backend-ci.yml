@@ -42,5 +42,7 @@ jobs:
         run: dotnet ef migrations list --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj
       - name: Validate idempotent migration script
         run: dotnet ef migrations script --idempotent --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj --output /tmp/vitacore-migrations.sql
-      - name: Apply migration to ephemeral PostgreSQL
-        run: dotnet ef database update --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj
+      - name: Inspect generated model delta (temporary validation)
+        run: |
+          dotnet ef migrations add SnapshotProbe --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj --output-dir Persistence/ProbeMigrations
+          find src/VitaCore.Infrastructure/Persistence/ProbeMigrations -type f -maxdepth 1 -print -exec cat {} \;

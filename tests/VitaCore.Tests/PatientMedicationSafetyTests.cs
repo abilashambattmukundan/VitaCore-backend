@@ -18,17 +18,19 @@ public sealed class PatientMedicationSafetyTests
 
         Assert.Equal(PatientAllergyReconciliationStatuses.ReconciliationRequired, review.StatusCode);
         Assert.Throws<InvalidOperationException>(() => review.Review(Guid.NewGuid(),
-            PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies, true, true));
+            PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies, true, true, false));
         Assert.Throws<InvalidOperationException>(() => review.Review(Guid.NewGuid(),
-            PatientAllergyReconciliationStatuses.AllergiesRecorded, false, false));
+            PatientAllergyReconciliationStatuses.AllergiesRecorded, false, false, false));
+        Assert.Throws<InvalidOperationException>(() => review.Review(Guid.NewGuid(),
+            PatientAllergyReconciliationStatuses.AllergiesRecorded, true, false, true));
 
         var reviewer = Guid.NewGuid();
-        review.Review(reviewer, PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies, false, false);
+        review.Review(reviewer, PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies, false, false, false);
         Assert.Equal(PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies, review.StatusCode);
         Assert.Equal(reviewer, review.ReviewedByIdentityId);
         Assert.NotNull(review.ReviewedAtUtc);
         Assert.Throws<InvalidOperationException>(() => review.Review(reviewer,
-            PatientAllergyReconciliationStatuses.AllergiesRecorded, true, true));
+            PatientAllergyReconciliationStatuses.AllergiesRecorded, true, true, false));
     }
 
     [Fact]

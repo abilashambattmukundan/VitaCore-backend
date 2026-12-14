@@ -193,8 +193,20 @@ public static class ClinicalOrderEndpoints
         if (actor is null) return Results.Forbid();
         if (order.StatusCode is ClinicalOrderStatuses.Completed or ClinicalOrderStatuses.Cancelled or ClinicalOrderStatuses.Rejected)
             return Results.Conflict(new { code = "ORDER_TERMINAL", message = "A terminal order cannot be reassigned." });
+        if (request.AssignedToIdentityId.HasValue)
+        {
+            var hasBranchMembership = await db.OrganizationMemberships.AnyAsync(m =>
+                m.ExternalIdentityId == request.AssignedToIdentityId.Value &&
+                m.OrganizationId == organizationId && m.IsActive &&
+                db.BranchMemberships.Any(bm => bm.OrganizationMembershipId == m.Id &&
+                    bm.BranchId == branch && bm.IsActive), ct);
+            if (!hasBranchMembership) return Results.Forbid();
+        }
+        var from = order.StatusCode;
         try { order.Assign(request.DepartmentCode, request.AssignedToIdentityId); }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["departmentCode"] = [ex.Message] }); }
+        db.ClinicalOrderStatusEvents.Add(new ClinicalOrderStatusEvent(organizationId, order.Id,
+            actor.Value, from, order.StatusCode, "ORDER_ASSIGNED", null, order.Version));
         db.AuditEvents.Add(new AuditEvent(actor.Value, organizationId, "CLINICAL_ORDER_ASSIGNED", "ClinicalOrder",
             order.Id.ToString(), "SUCCESS", http.TraceIdentifier));
         try { await db.SaveChangesAsync(ct); }

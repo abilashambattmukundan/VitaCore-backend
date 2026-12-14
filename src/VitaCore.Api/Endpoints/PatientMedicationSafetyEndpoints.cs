@@ -223,7 +223,10 @@ public static class PatientMedicationSafetyEndpoints
         var hasActiveAllergy = await activeAllergies.AnyAsync(ct);
         var hasVerifiedActiveAllergy = await activeAllergies.AnyAsync(x =>
             x.VerificationStatusCode == AllergyVerificationStatuses.Verified, ct);
-        try { row.Review(actor.Value, request.DecisionCode, hasActiveAllergy, hasVerifiedActiveAllergy); }
+        var hasUnverifiedActiveAllergy = await activeAllergies.AnyAsync(x =>
+            x.VerificationStatusCode == AllergyVerificationStatuses.Unverified, ct);
+        try { row.Review(actor.Value, request.DecisionCode, hasActiveAllergy,
+            hasVerifiedActiveAllergy, hasUnverifiedActiveAllergy); }
         catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["decisionCode"] = [ex.Message] }); }
         await AddAuditAsync(http, db, organizationId, actor.Value, "PATIENT_ALLERGY_RECONCILIATION_REVIEWED",

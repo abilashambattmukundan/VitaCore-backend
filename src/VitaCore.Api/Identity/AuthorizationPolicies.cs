@@ -38,6 +38,11 @@ public static class AuthorizationPolicies
     public const string AdtManage = "adt.manage";
     public const string BedManage = "bed.manage";
     public const string HousekeepingManage = "housekeeping.manage";
+    public const string QueueRead = "queue.read";
+    public const string QueueCheckIn = "queue.checkin";
+    public const string QueueCallNext = "queue.callnext";
+    public const string QueueManage = "queue.manage";
+    public const string QueueTriage = "queue.triage";
 
     public static void AddVitaCorePolicies(this IServiceCollection services)
     {
@@ -74,6 +79,11 @@ public static class AuthorizationPolicies
             Add(options, AdtManage, "ADT.MANAGE");
             Add(options, BedManage, "BED.MANAGE");
             Add(options, HousekeepingManage, "HOUSEKEEPING.MANAGE");
+            Add(options, QueueRead, "QUEUE.READ", "QUEUE.CHECK_IN", "QUEUE.CALL_NEXT", "QUEUE.MANAGE", "QUEUE.TRIAGE");
+            Add(options, QueueCheckIn, "QUEUE.CHECK_IN");
+            Add(options, QueueCallNext, "QUEUE.CALL_NEXT");
+            Add(options, QueueManage, "QUEUE.MANAGE");
+            Add(options, QueueTriage, "QUEUE.TRIAGE");
         });
     }
 

@@ -18,7 +18,7 @@ Configurable healthcare platform backend built with .NET 10, PostgreSQL and Clea
 - Individual or family-level insurance coverage metadata using vault-token references, never raw policy/card numbers.
 - Opaque identity-provider reference persistence; verification remains pending until a trusted provider integration is connected.
 - `GET /api/v1/identity/me`, liveness/readiness endpoints and development OpenAPI.
-- Four PostgreSQL EF Core migrations, Docker Compose PostgreSQL, environment template, API integration tests and GitHub Actions validation.
+- Six PostgreSQL EF Core migrations, Docker Compose PostgreSQL, environment template, API integration tests and GitHub Actions validation.
 
 ## Important boundaries
 

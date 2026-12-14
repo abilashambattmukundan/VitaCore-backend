@@ -264,6 +264,36 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.SendAsync(mismatchedSelector)).StatusCode);
     }
 
+    [Fact]
+    public async Task Identity_me_returns_verified_identity_organization_permissions_and_branch_context()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/identity/me");
+        request.Headers.Add("X-Organization-Id", organizationId.ToString());
+        request.Headers.Add("X-Branch-Id", branchId.ToString());
+        var response = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var payload = await System.Text.Json.JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        var root = payload.RootElement;
+        Assert.Equal("integration-issuer-tenant", root.GetProperty("issuerTenantId").GetString());
+        Assert.Equal(organizationId, root.GetProperty("selectedOrganizationId").GetGuid());
+        Assert.Equal(branchId, root.GetProperty("selectedBranchId").GetGuid());
+        var organization = root.GetProperty("organizations").EnumerateArray().Single();
+        Assert.Equal(organizationId, organization.GetProperty("organizationId").GetGuid());
+        Assert.Contains("IDENTITY.USER_READ", organization.GetProperty("permissions").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(branchId, organization.GetProperty("branches").EnumerateArray().Single().GetProperty("branchId").GetGuid());
+    }
+
     private async Task BootstrapTenantAsync()
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/platform/bootstrap")

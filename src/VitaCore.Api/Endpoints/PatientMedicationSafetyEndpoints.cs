@@ -246,7 +246,7 @@ public static class PatientMedicationSafetyEndpoints
             "Patient", patientId, ct);
         await db.SaveChangesAsync(ct);
         return Results.Ok(new { items = rows.Select(Map), authorizationReady = rows.Any(x =>
-            x.StatusCode == MedicationReconciliationStatuses.Reviewed) });
+            MedicationReconciliationStatuses.IsReviewed(x.StatusCode)) });
     }
 
     private static async Task<IResult> CreateReconciliationAsync(Guid organizationId, Guid patientId,

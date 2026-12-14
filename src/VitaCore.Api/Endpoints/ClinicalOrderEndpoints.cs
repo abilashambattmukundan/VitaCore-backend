@@ -213,6 +213,7 @@ public static class ClinicalOrderEndpoints
         if (actor is null) return Results.Forbid();
         if (order.StatusCode is ClinicalOrderStatuses.Completed or ClinicalOrderStatuses.Cancelled or ClinicalOrderStatuses.Rejected)
             return Results.Conflict(new { code = "ORDER_TERMINAL", message = "A terminal order cannot be reassigned." });
+        if (string.IsNullOrWhiteSpace(request.DepartmentCode)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["departmentCode"] = ["Department code is required."] });
         var department = await db.ClinicalDepartments.SingleOrDefaultAsync(x =>
             x.OrganizationId == organizationId && x.BranchId == branch &&
             x.DepartmentCode == request.DepartmentCode.Trim().ToUpperInvariant() && x.IsActive, ct);

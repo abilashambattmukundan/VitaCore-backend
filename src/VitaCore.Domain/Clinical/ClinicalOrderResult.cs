@@ -55,7 +55,7 @@ public sealed class ClinicalOrderResult : Entity
             throw new ArgumentException("A value result requires a value.");
         if (resultTypeCode == ClinicalOrderResultTypes.ImageReference && string.IsNullOrWhiteSpace(sourceReference))
             throw new ArgumentException("An image-reference result requires a governed source reference.");
-        if (resultTypeCode is ClinicalOrderResultTypes.Report or ClinicalOrderResultTypes.Note &&
+        if ((resultTypeCode is ClinicalOrderResultTypes.Report or ClinicalOrderResultTypes.Note) &&
             string.IsNullOrWhiteSpace(summary))
             throw new ArgumentException("Report and note results require a summary.");
         if (statusCode is ClinicalOrderResultStatuses.Amended or ClinicalOrderResultStatuses.EnteredInError)

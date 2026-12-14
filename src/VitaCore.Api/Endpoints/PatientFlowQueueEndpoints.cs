@@ -79,8 +79,9 @@ public static class PatientFlowQueueEndpoints
     private static PatientFlowQueueEntryResponse Map(PatientFlowQueueEntry entry,
         ClinicalDepartment department, DateTimeOffset now)
     {
-        var waitedUntil = entry.CalledAtUtc ?? now;
-        var waitingMinutes = Math.Max(0, (int)(waitedUntil - entry.CheckedInAtUtc).TotalMinutes);
+        var waitedUntil = entry.CalledAtUtc ?? entry.PausedAtUtc ?? now;
+        var elapsedSeconds = (waitedUntil - entry.CheckedInAtUtc).TotalSeconds - entry.TotalPausedSeconds;
+        var waitingMinutes = Math.Max(0, (int)(elapsedSeconds / 60));
         return new PatientFlowQueueEntryResponse(entry.Id, entry.PatientId, entry.DepartmentId,
             department.DepartmentCode, department.DisplayName, entry.QueueNumber, entry.Token,
             entry.VisitTypeCode, entry.PriorityCode, entry.StatusCode, entry.CheckedInAtUtc,

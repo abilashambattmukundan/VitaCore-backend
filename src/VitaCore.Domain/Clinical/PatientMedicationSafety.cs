@@ -28,7 +28,9 @@ public static class MedicationReconciliationStatuses
 {
     public const string Unknown = "UNKNOWN";
     public const string ReconciliationRequired = "RECONCILIATION_REQUIRED";
-    public const string Reviewed = "REVIEWED";
+    public const string ReviewedNoCurrentMedication = "REVIEWED_NO_CURRENT_MEDICATION";
+    public const string MedicationsRecorded = "MEDICATIONS_RECORDED";
+    public static bool IsReviewed(string statusCode) => statusCode is ReviewedNoCurrentMedication or MedicationsRecorded;
 }
 
 public static class MedicationStatementStatuses
@@ -155,12 +157,19 @@ public sealed class PatientMedicationReconciliation : Entity
     public DateTimeOffset? ReviewedAtUtc { get; private set; }
     public int Version { get; private set; }
 
-    public void Review(Guid reviewerIdentityId, DateTimeOffset? now = null)
+    public void Review(Guid reviewerIdentityId, string decisionCode, bool hasCurrentMedication, DateTimeOffset? now = null)
     {
         if (reviewerIdentityId == Guid.Empty) throw new ArgumentException("Reviewer identity is required.");
         if (StatusCode != MedicationReconciliationStatuses.ReconciliationRequired)
             throw new InvalidOperationException("Only reconciliation-required records can be reviewed.");
-        StatusCode = MedicationReconciliationStatuses.Reviewed;
+        var decision = string.IsNullOrWhiteSpace(decisionCode) ? string.Empty : decisionCode.Trim().ToUpperInvariant();
+        if (decision == MedicationReconciliationStatuses.ReviewedNoCurrentMedication && hasCurrentMedication)
+            throw new InvalidOperationException("Current medication statements exist. The review must record MEDICATIONS_RECORDED.");
+        if (decision == MedicationReconciliationStatuses.MedicationsRecorded && !hasCurrentMedication)
+            throw new InvalidOperationException("At least one current medication statement is required.");
+        if (decision is not (MedicationReconciliationStatuses.ReviewedNoCurrentMedication or MedicationReconciliationStatuses.MedicationsRecorded))
+            throw new ArgumentException("Choose REVIEWED_NO_CURRENT_MEDICATION or MEDICATIONS_RECORDED.");
+        StatusCode = decision;
         ReviewedByIdentityId = reviewerIdentityId;
         ReviewedAtUtc = now ?? DateTimeOffset.UtcNow;
         Version++;

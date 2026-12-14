@@ -12,6 +12,7 @@ public sealed record AddPatientFamilyMemberRequest(Guid PatientId, string Relati
 public sealed record GrantPatientRepresentativeRequest(Guid RepresentativePatientId, string AuthorityCode, string ScopeCode, DateTimeOffset? ExpiresAtUtc, string EvidenceReference);
 public sealed record CreateInsuranceCoverageRequest(Guid? PatientId, Guid? FamilyId, string CoverageOrder, string PayerCode, string CoverageVaultReference, DateOnly EffectiveFrom, DateOnly? EffectiveTo);
 public sealed record PatientFamilyResponse(Guid Id, string FamilyNumber, string DisplayName, IReadOnlyList<PatientFamilyMemberResponse> Members);
+public sealed record PatientFamilyListResponse(Guid Id, string FamilyNumber, string DisplayName, int MemberCount);
 public sealed record PatientFamilyMemberResponse(Guid PatientId, string MedicalRecordNumber, string GivenName, string FamilyName, string RelationshipCode, bool IsPrimaryContact);
 public sealed record RepresentativeAuthorizationResponse(Guid Id, Guid PatientId, Guid RepresentativePatientId, string AuthorityCode, string ScopeCode, DateTimeOffset GrantedAtUtc, DateTimeOffset? ExpiresAtUtc, DateTimeOffset? RevokedAtUtc);
 public sealed record InsuranceCoverageResponse(Guid Id, Guid? PatientId, Guid? FamilyId, string CoverageOrder, string PayerCode, string VerificationStatus, DateOnly EffectiveFrom, DateOnly? EffectiveTo);
@@ -22,6 +23,7 @@ public static class PatientFamilyEndpoints
     {
         var families = endpoints.MapGroup("/api/v1/organizations/{organizationId:guid}/patient-families")
             .WithTags("Patient families").RequireAuthorization();
+        families.MapGet("/", ListFamiliesAsync).RequireAuthorization(AuthorizationPolicies.PatientRead);
         families.MapPost("/", CreateFamilyAsync).RequireAuthorization(AuthorizationPolicies.FamilyManage);
         families.MapGet("/{familyId:guid}", GetFamilyAsync).RequireAuthorization(AuthorizationPolicies.PatientRead);
         families.MapPost("/{familyId:guid}/members", AddMemberAsync).RequireAuthorization(AuthorizationPolicies.FamilyManage);
@@ -39,6 +41,39 @@ public static class PatientFamilyEndpoints
         patients.MapGet("/insurance-coverages", ListCoverageAsync)
             .RequireAuthorization(AuthorizationPolicies.InsuranceManage);
         return endpoints;
+    }
+
+    private static async Task<IResult> ListFamiliesAsync(
+        Guid organizationId, string? search, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branchId)) return Results.Forbid();
+        if (search?.Length > 100)
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["search"] = ["Search text must be 100 characters or fewer."]
+            });
+
+        var query = db.PatientFamilies.AsNoTracking()
+            .Where(f => f.OrganizationId == organizationId && f.IsActive &&
+                db.PatientFamilyMembers.Any(m => m.OrganizationId == organizationId && m.FamilyId == f.Id &&
+                    db.Patients.Any(p => p.Id == m.PatientId && p.OrganizationId == organizationId &&
+                        p.BranchId == branchId && p.IsActive)));
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLowerInvariant();
+            query = query.Where(f => f.FamilyNumber.ToLower().Contains(term) ||
+                f.DisplayName.ToLower().Contains(term));
+        }
+
+        var families = await query
+            .OrderBy(f => f.DisplayName)
+            .Take(100)
+            .Select(f => new PatientFamilyListResponse(f.Id, f.FamilyNumber, f.DisplayName,
+                db.PatientFamilyMembers.Count(m => m.OrganizationId == organizationId && m.FamilyId == f.Id &&
+                    db.Patients.Any(p => p.Id == m.PatientId && p.OrganizationId == organizationId &&
+                        p.BranchId == branchId && p.IsActive))))
+            .ToListAsync(ct);
+        return Results.Ok(families);
     }
 
     private static bool TryBranch(HttpContext http, out Guid branchId) =>
@@ -90,7 +125,10 @@ public static class PatientFamilyEndpoints
     {
         if (!TryBranch(http, out var branchId)) return Results.Forbid();
         var family = await db.PatientFamilies.AsNoTracking().SingleOrDefaultAsync(
-            x => x.Id == familyId && x.OrganizationId == organizationId && x.IsActive, ct);
+            x => x.Id == familyId && x.OrganizationId == organizationId && x.IsActive &&
+                db.PatientFamilyMembers.Any(m => m.OrganizationId == organizationId && m.FamilyId == x.Id &&
+                    db.Patients.Any(p => p.Id == m.PatientId && p.OrganizationId == organizationId &&
+                        p.BranchId == branchId && p.IsActive)), ct);
         if (family is null) return Results.NotFound();
         var members = await (from link in db.PatientFamilyMembers.AsNoTracking()
             join patient in db.Patients.AsNoTracking() on link.PatientId equals patient.Id

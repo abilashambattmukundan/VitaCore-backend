@@ -46,12 +46,30 @@ public static class PatientEndpoints
     }
 
     private static async Task<IResult> ListPatientsAsync(
-        Guid organizationId, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+        Guid organizationId, string? search, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
     {
         if (!HasSelectedBranch(http, out var branchId)) return Results.Forbid();
-        var patients = await db.Patients.AsNoTracking()
-            .Where(x => x.OrganizationId == organizationId && x.BranchId == branchId && x.IsActive)
+        if (search?.Length > 100)
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["search"] = ["Search text must be 100 characters or fewer."]
+            });
+
+        var query = db.Patients.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && x.BranchId == branchId && x.IsActive);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLowerInvariant();
+            query = query.Where(x =>
+                x.MedicalRecordNumber.ToLower().Contains(term) ||
+                x.GivenName.ToLower().Contains(term) ||
+                x.FamilyName.ToLower().Contains(term) ||
+                (x.PreferredName != null && x.PreferredName.ToLower().Contains(term)));
+        }
+
+        var patients = await query
             .OrderBy(x => x.FamilyName).ThenBy(x => x.GivenName)
+            .Take(100)
             .Select(x => new PatientSummaryResponse(x.Id, x.MedicalRecordNumber,
                 x.GivenName, x.FamilyName, x.PreferredName, x.DateOfBirth))
             .ToListAsync(ct);

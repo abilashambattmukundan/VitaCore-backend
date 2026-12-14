@@ -110,11 +110,8 @@ public sealed class AdmissionBedManagement : Migration
         CREATE INDEX "IX_hospital_bed_status_events_ActorIdentityId" ON "vitacore"."hospital_bed_status_events" ("ActorIdentityId");
 
         CREATE OR REPLACE FUNCTION "vitacore"."reject_adt_event_mutation"()
-        RETURNS trigger LANGUAGE plpgsql AS $
-        BEGIN
-          RAISE EXCEPTION 'ADT event history is append-only';
-        END;
-        $;
+        RETURNS trigger LANGUAGE plpgsql
+        AS 'BEGIN RAISE EXCEPTION ''ADT event history is append-only''; END;';
         CREATE TRIGGER "TR_patient_admission_events_immutable"
           BEFORE UPDATE OR DELETE ON "vitacore"."patient_admission_events"
           FOR EACH ROW EXECUTE FUNCTION "vitacore"."reject_adt_event_mutation"();

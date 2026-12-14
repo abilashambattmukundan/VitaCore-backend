@@ -769,6 +769,14 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         var result = await resultResponse.Content.ReadFromJsonAsync<JsonElement>();
         var resultId = result.GetProperty("id").GetGuid();
 
+        using var latePreliminary = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/results", organizationId, branchId,
+            new { resultTypeCode = "VALUE", statusCode = "PRELIMINARY", display = "Haemoglobin",
+                resultCode = "HGB", value = "13.6", unit = "g/dL", interpretationCode = "NORMAL",
+                summary = "Late preliminary result.", sourceCode = "MANUAL",
+                sourceReference = (string?)null, observedAtUtc = DateTimeOffset.UtcNow });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(latePreliminary)).StatusCode);
+
         using var complete = CreatePatientRequest(HttpMethod.Post,
             $"/api/v1/organizations/{organizationId}/orders/{orderId}/complete", organizationId, branchId,
             new { resultReference = resultId.ToString(), reason = (string?)null });

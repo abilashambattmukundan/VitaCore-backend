@@ -79,11 +79,11 @@ public static class AuthorizationPolicies
             Add(options, AdtManage, "ADT.MANAGE");
             Add(options, BedManage, "BED.MANAGE");
             Add(options, HousekeepingManage, "HOUSEKEEPING.MANAGE");
-            AddAll(options, QueueRead, "QUEUE.READ", "PATIENT.READ");
-            AddAll(options, QueueCheckIn, "QUEUE.CHECK_IN", "PATIENT.READ");
-            AddAll(options, QueueCallNext, "QUEUE.CALL_NEXT", "PATIENT.READ");
-            AddAll(options, QueueManage, "QUEUE.MANAGE", "PATIENT.READ");
-            AddAll(options, QueueTriage, "QUEUE.TRIAGE", "PATIENT.READ");
+            AddAll(options, QueueRead, "QUEUE.READ", "PATIENT.READ", "DEPARTMENT.READ");
+            AddAll(options, QueueCheckIn, "QUEUE.CHECK_IN", "PATIENT.READ", "DEPARTMENT.READ");
+            AddAll(options, QueueCallNext, "QUEUE.CALL_NEXT", "PATIENT.READ", "DEPARTMENT.READ");
+            AddAll(options, QueueManage, "QUEUE.MANAGE", "PATIENT.READ", "DEPARTMENT.READ");
+            AddAll(options, QueueTriage, "QUEUE.TRIAGE", "PATIENT.READ", "DEPARTMENT.READ");
         });
     }
 

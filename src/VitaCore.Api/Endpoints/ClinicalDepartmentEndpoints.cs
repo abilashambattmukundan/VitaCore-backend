@@ -146,6 +146,7 @@ public static class ClinicalDepartmentEndpoints
         if (department is null) return Results.NotFound();
         var targetIsBranchMember = await db.OrganizationMemberships.AnyAsync(m =>
             m.ExternalIdentityId == request.ExternalIdentityId && m.OrganizationId == organizationId && m.IsActive &&
+            db.ExternalIdentities.Any(e => e.Id == request.ExternalIdentityId && e.IsActive) &&
             db.BranchMemberships.Any(bm => bm.OrganizationMembershipId == m.Id && bm.BranchId == branch && bm.IsActive), ct);
         if (!targetIsBranchMember) return Results.Forbid();
         var existing = await db.ClinicalDepartmentMemberships.SingleOrDefaultAsync(x =>

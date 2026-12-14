@@ -1390,4 +1390,105 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
     }
 
 
+    [Fact]
+    public async Task Patient_flow_queue_checkin_call_triage_and_consultation_lifecycle_is_idempotent_and_audited()
+    {
+        await BootstrapTenantAsync();
+
+        Guid organizationId;
+        Guid branchId;
+        Guid actorId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+            actorId = (await db.ExternalIdentities.SingleAsync()).Id;
+        }
+
+        using var createPatient = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId,
+            new { medicalRecordNumber = "MRN-QUEUE-1", givenName = "Mira", familyName = "Das",
+                dateOfBirth = new DateOnly(1992, 8, 4), preferredName = (string?)null,
+                phone = (string?)null, email = (string?)null });
+        var patientResponse = await _client.SendAsync(createPatient);
+        Assert.Equal(HttpStatusCode.Created, patientResponse.StatusCode);
+        var patientId = (await patientResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        using var createDepartment = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/departments", organizationId, branchId,
+            new { departmentCode = "GENERAL_MEDICINE", displayName = "General Medicine" });
+        var departmentResponse = await _client.SendAsync(createDepartment);
+        Assert.Equal(HttpStatusCode.Created, departmentResponse.StatusCode);
+        var departmentId = (await departmentResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        using var grantMembership = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/departments/{departmentId}/memberships",
+            organizationId, branchId, new { externalIdentityId = actorId });
+        Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(grantMembership)).StatusCode);
+
+        var checkInPath = $"/api/v1/organizations/{organizationId}/queue/check-ins";
+        using var checkIn = CreatePatientRequest(HttpMethod.Post, checkInPath, organizationId, branchId,
+            new { patientId, departmentId, visitTypeCode = "CONSULTATION" });
+        checkIn.Headers.Add("Idempotency-Key", "queue-integration-checkin-1");
+        var checkInResponse = await _client.SendAsync(checkIn);
+        Assert.Equal(HttpStatusCode.Created, checkInResponse.StatusCode);
+        var entry = await checkInResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var entryId = entry.GetProperty("id").GetGuid();
+        Assert.Equal("GM-001", entry.GetProperty("token").GetString());
+        Assert.Equal("WAITING", entry.GetProperty("statusCode").GetString());
+
+        using var replayCheckIn = CreatePatientRequest(HttpMethod.Post, checkInPath, organizationId, branchId,
+            new { patientId, departmentId, visitTypeCode = "CONSULTATION" });
+        replayCheckIn.Headers.Add("Idempotency-Key", "queue-integration-checkin-1");
+        var replayResponse = await _client.SendAsync(replayCheckIn);
+        Assert.Equal(HttpStatusCode.OK, replayResponse.StatusCode);
+        Assert.Equal(entryId, (await replayResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
+
+        using var conflictingReplay = CreatePatientRequest(HttpMethod.Post, checkInPath, organizationId, branchId,
+            new { patientId, departmentId, visitTypeCode = "FOLLOW_UP" });
+        conflictingReplay.Headers.Add("Idempotency-Key", "queue-integration-checkin-1");
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(conflictingReplay)).StatusCode);
+
+        using var callNext = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/queue/departments/{departmentId}/call-next",
+            organizationId, branchId);
+        var callResponse = await _client.SendAsync(callNext);
+        Assert.Equal(HttpStatusCode.OK, callResponse.StatusCode);
+        Assert.Equal("CALLED", (await callResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("statusCode").GetString());
+
+        using var updatePriority = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/queue/entries/{entryId}/priority",
+            organizationId, branchId, new { priorityCode = "URGENT", reason = "Triage assessment identifies urgent review." });
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(updatePriority)).StatusCode);
+
+        using var startConsultation = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/queue/entries/{entryId}/status",
+            organizationId, branchId, new { statusCode = "IN_CONSULTATION", reason = (string?)null });
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(startConsultation)).StatusCode);
+
+        using var completeConsultation = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/queue/entries/{entryId}/status",
+            organizationId, branchId, new { statusCode = "COMPLETED", reason = (string?)null });
+        var completeResponse = await _client.SendAsync(completeConsultation);
+        Assert.Equal(HttpStatusCode.OK, completeResponse.StatusCode);
+        Assert.Equal("COMPLETED", (await completeResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("statusCode").GetString());
+
+        using var history = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/queue/entries/{entryId}/events", organizationId, branchId);
+        var historyResponse = await _client.SendAsync(history);
+        Assert.Equal(HttpStatusCode.OK, historyResponse.StatusCode);
+        var events = await historyResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(new[] { "CHECKED_IN", "CALLED", "PRIORITY_CHANGED", "CONSULTATION_STARTED", "CONSULTATION_COMPLETED" },
+            events.EnumerateArray().Select(x => x.GetProperty("eventCode").GetString()).ToArray());
+
+        var firstEventId = events.EnumerateArray().First().GetProperty("id").GetGuid();
+        await using var auditScope = _factory.Services.CreateAsyncScope();
+        var auditDb = auditScope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+        await Assert.ThrowsAsync<PostgresException>(async () =>
+            await auditDb.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE \"vitacore\".\"patient_flow_queue_events\" SET \"Reason\" = 'tampered' WHERE \"Id\" = {firstEventId}"));
+    }
+
+
 }

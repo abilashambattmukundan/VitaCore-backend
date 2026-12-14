@@ -227,6 +227,7 @@ public static class ClinicalOrderEndpoints
             var hasBranchMembership = await db.OrganizationMemberships.AnyAsync(m =>
                 m.ExternalIdentityId == request.AssignedToIdentityId.Value &&
                 m.OrganizationId == organizationId && m.IsActive &&
+                db.ExternalIdentities.Any(e => e.Id == request.AssignedToIdentityId.Value && e.IsActive) &&
                 db.BranchMemberships.Any(bm => bm.OrganizationMembershipId == m.Id &&
                     bm.BranchId == branch && bm.IsActive), ct);
             if (!hasBranchMembership) return Results.Forbid();

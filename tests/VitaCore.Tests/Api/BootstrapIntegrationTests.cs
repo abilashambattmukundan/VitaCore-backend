@@ -1,6 +1,7 @@
 using Xunit;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using VitaCore.Infrastructure.Persistence;
@@ -475,6 +476,139 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             $"/api/v1/organizations/{organizationId}/patient-families");
         familyRequest.Headers.Add("X-Organization-Id", organizationId.ToString());
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.SendAsync(familyRequest)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Allergy_history_requires_explicit_review_and_rejects_negative_review_with_active_assertions()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+        }
+
+        using var createPatient = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId,
+            new { medicalRecordNumber = "MRN-ALLERGY-1", givenName = "Asha", familyName = "Menon",
+                dateOfBirth = new DateOnly(1990, 4, 12), preferredName = (string?)null,
+                phone = (string?)null, email = (string?)null });
+        var patientResponse = await _client.SendAsync(createPatient);
+        Assert.Equal(HttpStatusCode.Created, patientResponse.StatusCode);
+        var patient = await patientResponse.Content.ReadFromJsonAsync<PatientSummaryResponse>();
+        Assert.NotNull(patient);
+
+        var patientPath = $"/api/v1/organizations/{organizationId}/patients/{patient.Id}";
+        using var startFirstReview = CreatePatientRequest(HttpMethod.Post,
+            patientPath + "/allergy-reconciliation", organizationId, branchId,
+            new { sourceCode = "CLINICIAN_INTERVIEW", sourceReference = (string?)null, notes = (string?)null });
+        var firstReviewResponse = await _client.SendAsync(startFirstReview);
+        Assert.Equal(HttpStatusCode.Created, firstReviewResponse.StatusCode);
+        var firstReview = await firstReviewResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var firstReviewId = firstReview.GetProperty("id").GetGuid();
+
+        using var negativeDecision = CreatePatientRequest(HttpMethod.Post,
+            patientPath + $"/allergy-reconciliation/{firstReviewId}/review", organizationId, branchId,
+            new { decisionCode = "REVIEWED_NO_KNOWN_ALLERGIES" });
+        var negativeResponse = await _client.SendAsync(negativeDecision);
+        Assert.Equal(HttpStatusCode.OK, negativeResponse.StatusCode);
+        var negativeResult = await negativeResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("REVIEWED_NO_KNOWN_ALLERGIES", negativeResult.GetProperty("statusCode").GetString());
+
+        using var addAllergy = CreatePatientRequest(HttpMethod.Post, patientPath + "/allergies",
+            organizationId, branchId, new { substanceDisplay = "Penicillin", substanceCodeSystem = "LOCAL",
+                substanceCode = "PENICILLIN", reaction = "Urticaria", severityCode = "SEVERE",
+                clinicalStatusCode = "ACTIVE", sourceCode = "PATIENT_REPORTED", onsetAtUtc = (DateTimeOffset?)null });
+        var allergyResponse = await _client.SendAsync(addAllergy);
+        Assert.Equal(HttpStatusCode.Created, allergyResponse.StatusCode);
+        var allergy = await allergyResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var allergyId = allergy.GetProperty("id").GetGuid();
+        Assert.Equal("UNVERIFIED", allergy.GetProperty("verificationStatusCode").GetString());
+
+        using var startSecondReview = CreatePatientRequest(HttpMethod.Post,
+            patientPath + "/allergy-reconciliation", organizationId, branchId,
+            new { sourceCode = "CLINICIAN_INTERVIEW", sourceReference = (string?)null, notes = (string?)null });
+        var secondReviewResponse = await _client.SendAsync(startSecondReview);
+        Assert.Equal(HttpStatusCode.Created, secondReviewResponse.StatusCode);
+        var secondReview = await secondReviewResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var secondReviewId = secondReview.GetProperty("id").GetGuid();
+
+        using var rejectNegative = CreatePatientRequest(HttpMethod.Post,
+            patientPath + $"/allergy-reconciliation/{secondReviewId}/review", organizationId, branchId,
+            new { decisionCode = "REVIEWED_NO_KNOWN_ALLERGIES" });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(rejectNegative)).StatusCode);
+
+        using var verify = CreatePatientRequest(HttpMethod.Post,
+            patientPath + $"/allergies/{allergyId}/verify", organizationId, branchId);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(verify)).StatusCode);
+
+        using var positiveDecision = CreatePatientRequest(HttpMethod.Post,
+            patientPath + $"/allergy-reconciliation/{secondReviewId}/review", organizationId, branchId,
+            new { decisionCode = "ALLERGIES_RECORDED" });
+        var positiveResponse = await _client.SendAsync(positiveDecision);
+        Assert.Equal(HttpStatusCode.OK, positiveResponse.StatusCode);
+        var positiveResult = await positiveResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("ALLERGIES_RECORDED", positiveResult.GetProperty("statusCode").GetString());
+    }
+
+    [Fact]
+    public async Task Reviewed_medication_reconciliation_is_immutable_and_preserves_source_statements()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+        }
+
+        using var createPatient = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId,
+            new { medicalRecordNumber = "MRN-MEDREC-1", givenName = "Ravi", familyName = "Nair",
+                dateOfBirth = new DateOnly(1988, 8, 8), preferredName = (string?)null,
+                phone = (string?)null, email = (string?)null });
+        var patientResponse = await _client.SendAsync(createPatient);
+        Assert.Equal(HttpStatusCode.Created, patientResponse.StatusCode);
+        var patient = await patientResponse.Content.ReadFromJsonAsync<PatientSummaryResponse>();
+        Assert.NotNull(patient);
+        var patientPath = $"/api/v1/organizations/{organizationId}/patients/{patient.Id}";
+
+        using var createReconciliation = CreatePatientRequest(HttpMethod.Post,
+            patientPath + "/medication-reconciliation", organizationId, branchId,
+            new { statusCode = "RECONCILIATION_REQUIRED", sourceCode = "PATIENT_INTERVIEW",
+                sourceReference = "INTERVIEW-100", notes = "Patient-provided medication history." });
+        var reconciliationResponse = await _client.SendAsync(createReconciliation);
+        Assert.Equal(HttpStatusCode.Created, reconciliationResponse.StatusCode);
+        var reconciliation = await reconciliationResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var reconciliationId = reconciliation.GetProperty("id").GetGuid();
+
+        using var addStatement = CreatePatientRequest(HttpMethod.Post,
+            patientPath + $"/medication-reconciliation/{reconciliationId}/statements", organizationId, branchId,
+            new { medicationDisplay = "Metformin", medicationCodeSystem = "LOCAL", medicationCode = "METFORMIN",
+                statusCode = "TAKING", sourceCode = "PATIENT_REPORTED", dose = "500 mg", route = "ORAL",
+                frequency = "BID", effectiveFromUtc = (DateTimeOffset?)null, effectiveToUtc = (DateTimeOffset?)null });
+        Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(addStatement)).StatusCode);
+
+        using var review = CreatePatientRequest(HttpMethod.Post,
+            patientPath + $"/medication-reconciliation/{reconciliationId}/review", organizationId, branchId);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(review)).StatusCode);
+
+        using var addAfterReview = CreatePatientRequest(HttpMethod.Post,
+            patientPath + $"/medication-reconciliation/{reconciliationId}/statements", organizationId, branchId,
+            new { medicationDisplay = "Aspirin", medicationCodeSystem = (string?)null, medicationCode = (string?)null,
+                statusCode = "REPORTED", sourceCode = "PATIENT_REPORTED", dose = (string?)null, route = (string?)null,
+                frequency = (string?)null, effectiveFromUtc = (DateTimeOffset?)null, effectiveToUtc = (DateTimeOffset?)null });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(addAfterReview)).StatusCode);
+
+        await using var verifyScope = _factory.Services.CreateAsyncScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+        Assert.Single(await verifyDb.PatientMedicationStatements.Where(x => x.ReconciliationId == reconciliationId).ToListAsync());
+        Assert.True(await verifyDb.AuditEvents.AnyAsync(x => x.Action == "MEDICATION_RECONCILIATION_REVIEWED"));
     }
 
     private static HttpRequestMessage CreatePatientRequest(

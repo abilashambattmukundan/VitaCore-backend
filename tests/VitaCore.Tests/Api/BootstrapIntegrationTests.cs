@@ -737,6 +737,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(grant)).StatusCode);
 
         const string reviewerSubject = "integration-result-reviewer";
+        Guid reviewerIdentityId;
         await using (var scope = _factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
@@ -744,6 +745,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
                 x.OrganizationId == organizationId && x.ExternalIdentityId == identityId);
             var reviewerIdentity = new ExternalIdentity("integration-issuer-tenant", reviewerSubject,
                 "Integration Result Reviewer", null);
+            reviewerIdentityId = reviewerIdentity.Id;
             db.ExternalIdentities.Add(reviewerIdentity);
             var reviewerMembership = new OrganizationMembership(reviewerIdentity.Id,
                 organizationId, adminMembership.RoleId);
@@ -842,8 +844,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         var acknowledgementResponse = await _client.SendAsync(acknowledge);
         Assert.Equal(HttpStatusCode.Created, acknowledgementResponse.StatusCode);
         var acknowledgement = await acknowledgementResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(reviewerSubject, acknowledgement.GetProperty("acknowledgedByIdentityId").ValueKind == JsonValueKind.String
-            ? reviewerSubject : string.Empty);
+        Assert.Equal(reviewerIdentityId, acknowledgement.GetProperty("acknowledgedByIdentityId").GetGuid());
         Assert.Equal("Result received by the laboratory reviewer.", acknowledgement.GetProperty("note").GetString());
 
         using var duplicateAcknowledge = CreatePatientRequest(HttpMethod.Post, acknowledgementPath,

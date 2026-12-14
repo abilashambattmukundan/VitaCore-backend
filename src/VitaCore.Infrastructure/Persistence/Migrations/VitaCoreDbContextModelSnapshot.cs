@@ -486,39 +486,6 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.ToTable("clinical_observations", "vitacore");
                 });
 
-            modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrderResultAcknowledgement", b =>
-                {
-                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null)
-                        .WithMany()
-                        .HasForeignKey("AcknowledgedByIdentityId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("VitaCore.Domain.Organizations.Branch", null)
-                        .WithMany()
-                        .HasForeignKey("BranchId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("VitaCore.Domain.Clinical.ClinicalOrder", null)
-                        .WithMany()
-                        .HasForeignKey("OrderId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("VitaCore.Domain.Organizations.Organization", null)
-                        .WithMany()
-                        .HasForeignKey("OrganizationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("VitaCore.Domain.Clinical.ClinicalOrderResult", null)
-                        .WithMany()
-                        .HasForeignKey("ResultId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -643,19 +610,16 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("RejectedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ReplacementReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<Guid>("RequestedByIdentityId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("ResultReference")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
-
-                    b.Property<string>("ReplacementReason")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<Guid?>("SupersedesOrderId")
-                        .HasColumnType("uuid");
 
                     b.Property<string>("SafetyAssessmentReference")
                         .HasMaxLength(256)
@@ -676,6 +640,9 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("SubmittedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SupersedesOrderId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -714,56 +681,6 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("OrganizationId", "BranchId", "CategoryCode", "StatusCode", "CreatedAtUtc");
 
                     b.ToTable("clinical_orders", "vitacore");
-                });
-
-            modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrderResultAcknowledgement", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("AcknowledgedByIdentityId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("AcknowledgedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("BranchId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("OrderId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("OrganizationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Note")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<Guid>("ResultId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AcknowledgedByIdentityId");
-
-                    b.HasIndex("BranchId");
-
-                    b.HasIndex("OrderId");
-
-                    b.HasIndex("ResultId", "AcknowledgedByIdentityId")
-                        .IsUnique();
-
-                    b.HasIndex("OrganizationId", "BranchId", "ResultId", "AcknowledgedAtUtc");
-
-                    b.ToTable("clinical_order_result_acknowledgements", "vitacore");
                 });
 
             modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrderResult", b =>
@@ -882,6 +799,56 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_clinical_order_results_version", "\"Version\" > 0");
                         });
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrderResultAcknowledgement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AcknowledgedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("AcknowledgedByIdentityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ResultId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcknowledgedByIdentityId");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("ResultId", "AcknowledgedByIdentityId")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "BranchId", "ResultId", "AcknowledgedAtUtc");
+
+                    b.ToTable("clinical_order_result_acknowledgements", "vitacore");
                 });
 
             modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrderStatusEvent", b =>
@@ -1033,6 +1000,16 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("EnteredInErrorAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("EnteredInErrorByIdentityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EnteredInErrorReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<DateTimeOffset?>("OnsetAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1087,16 +1064,6 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("VerifiedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid?>("EnteredInErrorByIdentityId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset?>("EnteredInErrorAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("EnteredInErrorReason")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
                     b.Property<Guid?>("VerifiedByIdentityId")
                         .HasColumnType("uuid");
 
@@ -1104,13 +1071,13 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("BranchId");
 
+                    b.HasIndex("EnteredInErrorByIdentityId");
+
                     b.HasIndex("PatientId");
 
                     b.HasIndex("RecordedByIdentityId");
 
                     b.HasIndex("VerifiedByIdentityId");
-
-                    b.HasIndex("EnteredInErrorByIdentityId");
 
                     b.HasIndex("OrganizationId", "BranchId", "PatientId", "VerificationStatusCode");
 
@@ -2193,6 +2160,39 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrderResultAcknowledgement", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null)
+                        .WithMany()
+                        .HasForeignKey("AcknowledgedByIdentityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VitaCore.Domain.Clinical.ClinicalOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VitaCore.Domain.Clinical.ClinicalOrderResult", null)
+                        .WithMany()
+                        .HasForeignKey("ResultId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrderStatusEvent", b =>
                 {
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null)
@@ -2254,6 +2254,11 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null)
+                        .WithMany()
+                        .HasForeignKey("EnteredInErrorByIdentityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("VitaCore.Domain.Organizations.Organization", null)
                         .WithMany()
                         .HasForeignKey("OrganizationId")
@@ -2275,11 +2280,6 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null)
                         .WithMany()
                         .HasForeignKey("VerifiedByIdentityId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null)
-                        .WithMany()
-                        .HasForeignKey("EnteredInErrorByIdentityId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

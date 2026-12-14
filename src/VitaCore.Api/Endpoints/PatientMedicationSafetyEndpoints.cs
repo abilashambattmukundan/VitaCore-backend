@@ -97,12 +97,17 @@ public static class PatientMedicationSafetyEndpoints
     {
         if (!TryBranch(http, out var branch)) return Results.Forbid();
         if (!await PatientExistsAsync(organizationId, patientId, branch, db, ct)) return Results.NotFound();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
         var rows = await db.PatientAllergyStatements.AsNoTracking().Where(x =>
             x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId)
             .OrderByDescending(x => x.RecordedAtUtc).Take(200).ToListAsync(ct);
         var reviewStatus = await db.PatientAllergyReconciliations.AsNoTracking().Where(x =>
             x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId)
             .OrderByDescending(x => x.RecordedAtUtc).Select(x => x.StatusCode).FirstOrDefaultAsync(ct);
+        await AddAuditAsync(http, db, organizationId, actor.Value, "PATIENT_ALLERGY_HISTORY_ACCESSED",
+            "Patient", patientId, ct);
+        await db.SaveChangesAsync(ct);
         return Results.Ok(new { items = rows.Select(Map), reconciliationStatus = reviewStatus ?? "UNKNOWN",
             reconciliationRequired = reviewStatus is not (PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies or
                 PatientAllergyReconciliationStatuses.AllergiesRecorded) });
@@ -169,9 +174,14 @@ public static class PatientMedicationSafetyEndpoints
     {
         if (!TryBranch(http, out var branch)) return Results.Forbid();
         if (!await PatientExistsAsync(organizationId, patientId, branch, db, ct)) return Results.NotFound();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
         var rows = await db.PatientAllergyReconciliations.AsNoTracking().Where(x =>
             x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId)
             .OrderByDescending(x => x.RecordedAtUtc).Take(50).ToListAsync(ct);
+        await AddAuditAsync(http, db, organizationId, actor.Value, "PATIENT_ALLERGY_RECONCILIATION_ACCESSED",
+            "Patient", patientId, ct);
+        await db.SaveChangesAsync(ct);
         return Results.Ok(new { items = rows.Select(Map), currentStatus = rows.FirstOrDefault()?.StatusCode ?? "UNKNOWN" });
     }
 
@@ -226,9 +236,14 @@ public static class PatientMedicationSafetyEndpoints
     {
         if (!TryBranch(http, out var branch)) return Results.Forbid();
         if (!await PatientExistsAsync(organizationId, patientId, branch, db, ct)) return Results.NotFound();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
         var rows = await db.PatientMedicationReconciliations.AsNoTracking().Where(x =>
             x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId)
             .OrderByDescending(x => x.ReconciledAtUtc).Take(50).ToListAsync(ct);
+        await AddAuditAsync(http, db, organizationId, actor.Value, "MEDICATION_RECONCILIATION_HISTORY_ACCESSED",
+            "Patient", patientId, ct);
+        await db.SaveChangesAsync(ct);
         return Results.Ok(new { items = rows.Select(Map), authorizationReady = rows.Any(x =>
             x.StatusCode == MedicationReconciliationStatuses.Reviewed) });
     }
@@ -277,9 +292,14 @@ public static class PatientMedicationSafetyEndpoints
         var reconciliationExists = await db.PatientMedicationReconciliations.AnyAsync(x =>
             x.Id == reconciliationId && x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId, ct);
         if (!reconciliationExists) return Results.NotFound();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
         var rows = await db.PatientMedicationStatements.AsNoTracking().Where(x =>
             x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId &&
             x.ReconciliationId == reconciliationId).OrderBy(x => x.CreatedAtUtc).Take(200).ToListAsync(ct);
+        await AddAuditAsync(http, db, organizationId, actor.Value, "MEDICATION_STATEMENTS_ACCESSED",
+            "PatientMedicationReconciliation", reconciliationId, ct);
+        await db.SaveChangesAsync(ct);
         return Results.Ok(rows.Select(Map));
     }
 

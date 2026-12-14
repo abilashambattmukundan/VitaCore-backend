@@ -18,7 +18,7 @@ Configurable healthcare platform backend built with .NET 10, PostgreSQL and Clea
 - Individual or family-level insurance coverage metadata using vault-token references, never raw policy/card numbers.
 - Opaque identity-provider reference persistence; verification remains pending until a trusted provider integration is connected.
 - `GET /api/v1/identity/me`, liveness/readiness endpoints and development OpenAPI.
-- Three PostgreSQL EF Core migrations, Docker Compose PostgreSQL, environment template, API integration tests and GitHub Actions validation.
+- Four PostgreSQL EF Core migrations, Docker Compose PostgreSQL, environment template, API integration tests and GitHub Actions validation.
 
 ## Important boundaries
 
@@ -49,3 +49,10 @@ Tenant-owned requests use `X-Organization-Id`; patient and family operations als
 | `POST/GET /api/v1/organizations/{organizationId}/patients/insurance-coverages` | Create/list individual or family coverage metadata |
 
 Family membership does not grant access to a member's clinical record. Representative authority requires a distinct patient, authority code, scope and evidence reference. Insurance coverage must specify exactly one patient or family owner and a `vault:` reference; coverage verification remains pending.
+
+
+## Clinical medication safety — Stage 4B in progress
+
+The current feature branch adds branch-scoped allergy statement and medication reconciliation APIs. Allergy assertions retain source, reaction, severity, clinical status, recorder and verification attribution; new assertions start unverified. Medication history is recorded in versioned reconciliation snapshots with source-aware statements and an explicit reviewer. Reviewed snapshots are immutable; changes require a new snapshot.
+
+These APIs are not a clinical safety engine. Patient-level allergy reconciliation decisions (including explicit reviewed-no-known-allergies), clinician credential and prescribing privilege verification, consent-purpose enforcement for all clinical reads, and a governed medication interaction/dose service remain incomplete. Medication authorization and dispatch remain blocked. Do not use this branch for live patient care.

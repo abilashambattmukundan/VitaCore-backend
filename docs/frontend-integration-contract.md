@@ -100,3 +100,27 @@ Patient and family search text is limited to 100 characters. Results are capped 
 Patient registration returns a minimal demographic summary and does not expose phone/email in directory results. Consent evidence must be represented by a secure evidence reference; do not send document contents or raw identity numbers through these endpoints.
 
 The organization patient registry frontend now consumes these contracts. The patient self-service portal, appointment booking, clinical records, document delivery, insurer verification and representative authority management remain separate integrations and must not be represented as live patient-facing capabilities.
+
+
+## Stage 3 — Clinical encounter foundation
+
+All routes below are under `/api/v1/organizations/{organizationId}/clinical`. Requests require a validated bearer token, matching `X-Organization-Id`, and an authorized `X-Branch-Id`. Effective permissions are resolved server-side; UI visibility is not authorization.
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `/encounters` | `CLINICAL.READ` | List up to 100 encounters for selected branch |
+| POST | `/encounters` | `CLINICAL.MANAGE` | Create encounter for an active branch patient |
+| GET | `/encounters/{encounterId}` | `CLINICAL.READ` | Read branch-scoped encounter |
+| POST | `/encounters/{encounterId}/complete` | `CLINICAL.MANAGE` | Complete after at least one signed note |
+| POST | `/encounters/{encounterId}/cancel` | `CLINICAL.MANAGE` | Cancel in-progress encounter |
+| GET/POST | `/encounters/{encounterId}/observations` | READ / MANAGE | List or record a numeric/text observation |
+| GET/POST | `/encounters/{encounterId}/notes` | READ / MANAGE | List or create a draft note |
+| POST | `/encounters/{encounterId}/notes/{noteId}/sign` | `CLINICAL.MANAGE` | Sign a non-empty draft note as authenticated identity |
+| GET/POST | `/encounters/{encounterId}/diagnoses` | READ / MANAGE | List or record coded diagnosis metadata |
+| GET/POST | `/encounters/{encounterId}/medication-plans` | READ / MANAGE | List or create draft-only medication plan |
+
+Encounter states are `IN_PROGRESS`, `COMPLETED`, and `CANCELLED`. Only in-progress encounters accept new records. Signed notes cannot be edited. Clinical records are not hard-deleted. Every create, sign, complete, and cancel action writes an audit event with the authenticated actor where resolvable.
+
+Clinical observations store source-entered value, unit, effective time and recorder; this milestone performs no interpretation, alerts or clinical decision support. Diagnosis coding is captured as supplied; no terminology validation is performed. Medication plans remain `DRAFT` and are not prescriptions, pharmacy orders or dispensing instructions. No medication catalog, allergy interaction checking, e-prescribing or pharmacy transmission is included.
+
+The branch contract does not yet include amendments/corrections, encounter reassignment, clinician-specific credential validation, clinical terminology services, allergy reconciliation, medication safety, consent enforcement for each clinical purpose, FHIR/HL7 exchange, clinical document delivery, or formal retention/legal-hold policy. These require separate implementation and clinical governance before live clinical use.

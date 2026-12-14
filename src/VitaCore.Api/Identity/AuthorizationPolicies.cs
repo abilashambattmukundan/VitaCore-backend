@@ -34,6 +34,7 @@ public static class AuthorizationPolicies
     public const string DepartmentManage = "department.manage";
     public const string DepartmentQueueRead = "department.queue.read";
     public const string AdtRead = "adt.read";
+    public const string BedRead = "bed.read";
     public const string AdtManage = "adt.manage";
     public const string BedManage = "bed.manage";
     public const string HousekeepingManage = "housekeeping.manage";
@@ -68,7 +69,8 @@ public static class AuthorizationPolicies
             Add(options, DepartmentRead, "DEPARTMENT.READ", "DEPARTMENT.MANAGE");
             Add(options, DepartmentManage, "DEPARTMENT.MANAGE");
             Add(options, DepartmentQueueRead, "ORDER.DEPARTMENT_QUEUE_READ");
-            Add(options, AdtRead, "ADT.READ", "ADT.MANAGE", "BED.MANAGE", "HOUSEKEEPING.MANAGE");
+            Add(options, AdtRead, "ADT.READ", "ADT.MANAGE");
+            Add(options, BedRead, "ADT.READ", "ADT.MANAGE", "BED.READ", "BED.MANAGE", "HOUSEKEEPING.MANAGE");
             Add(options, AdtManage, "ADT.MANAGE");
             Add(options, BedManage, "BED.MANAGE");
             Add(options, HousekeepingManage, "HOUSEKEEPING.MANAGE");

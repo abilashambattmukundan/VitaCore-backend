@@ -51,6 +51,13 @@ public sealed class ClinicalOrderResult : Entity
             string.IsNullOrWhiteSpace(sourceCode) || sourceCode.Trim().Length > 40 ||
             sourceReference?.Length > 256 || amendmentReason?.Length > 1000)
             throw new ArgumentException("Clinical result details exceed their maximum length.");
+        if (resultTypeCode == ClinicalOrderResultTypes.Value && string.IsNullOrWhiteSpace(value))
+            throw new ArgumentException("A value result requires a value.");
+        if (resultTypeCode == ClinicalOrderResultTypes.ImageReference && string.IsNullOrWhiteSpace(sourceReference))
+            throw new ArgumentException("An image-reference result requires a governed source reference.");
+        if (resultTypeCode is ClinicalOrderResultTypes.Report or ClinicalOrderResultTypes.Note &&
+            string.IsNullOrWhiteSpace(summary))
+            throw new ArgumentException("Report and note results require a summary.");
         if (statusCode is ClinicalOrderResultStatuses.Amended or ClinicalOrderResultStatuses.EnteredInError)
         {
             if (supersedesResultId is null || supersedesResultId == Guid.Empty || string.IsNullOrWhiteSpace(amendmentReason))

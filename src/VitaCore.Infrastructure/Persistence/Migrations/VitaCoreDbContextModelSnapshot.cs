@@ -994,6 +994,16 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("VerifiedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("EnteredInErrorByIdentityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("EnteredInErrorAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EnteredInErrorReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<Guid?>("VerifiedByIdentityId")
                         .HasColumnType("uuid");
 
@@ -1006,6 +1016,8 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("RecordedByIdentityId");
 
                     b.HasIndex("VerifiedByIdentityId");
+
+                    b.HasIndex("EnteredInErrorByIdentityId");
 
                     b.HasIndex("OrganizationId", "BranchId", "PatientId", "VerificationStatusCode");
 
@@ -2165,6 +2177,11 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null)
                         .WithMany()
                         .HasForeignKey("VerifiedByIdentityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null)
+                        .WithMany()
+                        .HasForeignKey("EnteredInErrorByIdentityId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

@@ -35,6 +35,9 @@ public static class PlatformBootstrapEndpoints
         ("ALLERGY.MANAGE","Record and correct patient allergy statements."),
         ("ALLERGY.VERIFY","Verify patient allergy statements after clinical review."),
         ("MEDICATION.RECONCILE","Record and review source-aware patient medication reconciliation."),
+        ("DEPARTMENT.READ","Read branch clinical departments."),
+        ("DEPARTMENT.MANAGE","Create departments and manage department memberships."),
+        ("ORDER.DEPARTMENT_QUEUE_READ","Read orders assigned to a department of which the actor is an active member."),
         
     ];
     public static IEndpointRouteBuilder MapPlatformBootstrapEndpoints(this IEndpointRouteBuilder endpoints)

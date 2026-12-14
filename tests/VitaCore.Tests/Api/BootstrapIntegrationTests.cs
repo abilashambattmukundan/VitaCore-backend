@@ -792,7 +792,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         var currentOrderResponse = await _client.SendAsync(getOrder);
         Assert.Equal(HttpStatusCode.OK, currentOrderResponse.StatusCode);
         var currentOrder = await currentOrderResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(amendmentId.ToString(), currentOrder.GetProperty("resultReference").GetString());
+        Assert.Equal(amendmentId.ToString(), currentOrder.GetProperty("order").GetProperty("resultReference").GetString());
     }
 
     private static HttpRequestMessage CreatePatientRequest(

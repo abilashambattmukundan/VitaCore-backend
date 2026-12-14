@@ -35,7 +35,6 @@ public sealed class PatientAndConsentFoundation : Migration
                 ON "vitacore"."patients" ("OrganizationId", "MedicalRecordNumber");
             CREATE INDEX "IX_patients_OrganizationId_BranchId"
                 ON "vitacore"."patients" ("OrganizationId", "BranchId");
-            CREATE INDEX "IX_patients_BranchId" ON "vitacore"."patients" ("BranchId");
 
             CREATE TABLE "vitacore"."patient_consents" (
                 "Id" uuid NOT NULL,
@@ -57,7 +56,6 @@ public sealed class PatientAndConsentFoundation : Migration
             );
             CREATE INDEX "IX_patient_consents_OrganizationId_PatientId_ScopeCode_PurposeCode"
                 ON "vitacore"."patient_consents" ("OrganizationId", "PatientId", "ScopeCode", "PurposeCode");
-            CREATE INDEX "IX_patient_consents_PatientId" ON "vitacore"."patient_consents" ("PatientId");
             """);
     }
 

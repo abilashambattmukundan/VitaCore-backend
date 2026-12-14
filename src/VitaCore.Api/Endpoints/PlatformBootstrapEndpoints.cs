@@ -20,8 +20,7 @@ public static class PlatformBootstrapEndpoints
         ("PATIENT.MANAGE","Manage patient records."),
         ("CLINICAL.READ","Read clinical records."),
         ("CLINICAL.MANAGE","Manage clinical workflows."),
-        ("PATIENT.READ","Read patient demographic and consent records."),
-        ("PATIENT.MANAGE","Register patients and manage patient consent.")
+        
     ];
     public static IEndpointRouteBuilder MapPlatformBootstrapEndpoints(this IEndpointRouteBuilder endpoints)
     {

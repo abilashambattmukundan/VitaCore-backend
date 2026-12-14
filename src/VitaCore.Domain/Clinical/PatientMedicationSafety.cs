@@ -89,6 +89,9 @@ public sealed class PatientAllergyStatement : Entity
     public DateTimeOffset? OnsetAtUtc { get; private set; }
     public DateTimeOffset RecordedAtUtc { get; private set; }
     public DateTimeOffset? VerifiedAtUtc { get; private set; }
+    public Guid? EnteredInErrorByIdentityId { get; private set; }
+    public DateTimeOffset? EnteredInErrorAtUtc { get; private set; }
+    public string? EnteredInErrorReason { get; private set; }
 
     public void Verify(Guid verifierIdentityId, DateTimeOffset? now = null)
     {
@@ -101,13 +104,19 @@ public sealed class PatientAllergyStatement : Entity
         MarkUpdated(VerifiedAtUtc);
     }
 
-    public void MarkEnteredInError(Guid actorIdentityId, DateTimeOffset? now = null)
+    public void MarkEnteredInError(Guid actorIdentityId, string reason, DateTimeOffset? now = null)
     {
         if (actorIdentityId == Guid.Empty) throw new ArgumentException("Actor identity is required.");
         if (VerificationStatusCode == AllergyVerificationStatuses.EnteredInError)
             throw new InvalidOperationException("Allergy statement is already entered in error.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 1000)
+            throw new ArgumentException("A reason up to 1000 characters is required.", nameof(reason));
+        var occurredAt = now ?? DateTimeOffset.UtcNow;
         VerificationStatusCode = AllergyVerificationStatuses.EnteredInError;
-        MarkUpdated(now);
+        EnteredInErrorByIdentityId = actorIdentityId;
+        EnteredInErrorAtUtc = occurredAt;
+        EnteredInErrorReason = reason.Trim();
+        MarkUpdated(occurredAt);
     }
 
     private static string Required(string value, int max, string name)

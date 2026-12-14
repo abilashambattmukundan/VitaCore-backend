@@ -63,7 +63,7 @@ These APIs are not a clinical safety engine. Patient-level allergy reconciliatio
 
 The backend now exposes branch-scoped ward and bed inventory, admission creation with idempotency, one-active-admission-per-patient/bed database guards, patient transfer, discharge request and confirmation, housekeeping completion, bed maintenance/reservation status, and append-only admission/bed status events. Discharge requests do not release beds; only confirmed discharge moves a bed to cleaning, and only housekeeping can return a cleaning bed to available. Admission and bed state changes use optimistic concurrency and audit events.
 
-The frontend admission workspace is being connected to these APIs. It must not fall back to visible sample patient/bed data. Live patient details are only requested when the signed-in user has patient-read permission. Stage 5A remains in progress until frontend CI and end-to-end validation pass.
+The frontend admission workspace now consumes these APIs and does not fall back to visible sample patient/bed data. Live patient details are only requested when the signed-in user has patient-read permission. Frontend CI passed 81 tests across 24 files, lint, typecheck and production build. Stage 5A remains open for browser-level E2E validation and configured hospital integration.
 
 ## Current feature-branch validation
 

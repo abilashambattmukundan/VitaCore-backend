@@ -80,6 +80,18 @@ public static class ClinicalOrderEndpoints
             .Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
     }
 
+    private static async Task<bool> IsDepartmentMemberAsync(Guid organizationId, Guid branchId,
+        string? departmentCode, Guid identityId, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(departmentCode)) return false;
+        var code = departmentCode.Trim().ToUpperInvariant();
+        return await db.ClinicalDepartmentMemberships.AnyAsync(m =>
+            m.OrganizationId == organizationId && m.BranchId == branchId &&
+            m.ExternalIdentityId == identityId && m.IsActive &&
+            db.ClinicalDepartments.Any(d => d.Id == m.DepartmentId && d.OrganizationId == organizationId &&
+                d.BranchId == branchId && d.DepartmentCode == code && d.IsActive), ct);
+    }
+
     private static async Task<ClinicalOrder?> FindOrderAsync(Guid organizationId, Guid orderId,
         Guid branchId, VitaCoreDbContext db, CancellationToken ct) =>
         await db.ClinicalOrders.SingleOrDefaultAsync(x => x.Id == orderId &&
@@ -122,6 +134,14 @@ public static class ClinicalOrderEndpoints
         if (!TryBranch(http, out var branch)) return Results.Forbid();
         var actor = await CurrentIdentityAsync(http, db, ct);
         if (actor is null) return Results.Forbid();
+        if (!string.IsNullOrWhiteSpace(request.DepartmentCode))
+        {
+            var departmentExists = await db.ClinicalDepartments.AnyAsync(x => x.OrganizationId == organizationId &&
+                x.BranchId == branch && x.DepartmentCode == request.DepartmentCode.Trim().ToUpperInvariant() && x.IsActive, ct);
+            if (!departmentExists) return Results.ValidationProblem(new Dictionary<string, string[]> {
+                ["departmentCode"] = ["An active department in this branch is required."]
+            });
+        }
         var idempotencyKey = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(idempotencyKey)) return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED", message = "Idempotency-Key header is required." });
         var existing = await db.ClinicalOrders.SingleOrDefaultAsync(x => x.OrganizationId == organizationId &&
@@ -193,6 +213,14 @@ public static class ClinicalOrderEndpoints
         if (actor is null) return Results.Forbid();
         if (order.StatusCode is ClinicalOrderStatuses.Completed or ClinicalOrderStatuses.Cancelled or ClinicalOrderStatuses.Rejected)
             return Results.Conflict(new { code = "ORDER_TERMINAL", message = "A terminal order cannot be reassigned." });
+        var department = await db.ClinicalDepartments.SingleOrDefaultAsync(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch &&
+            x.DepartmentCode == request.DepartmentCode.Trim().ToUpperInvariant() && x.IsActive, ct);
+        if (department is null) return Results.ValidationProblem(new Dictionary<string, string[]> {
+            ["departmentCode"] = ["An active department in this branch is required."]
+        });
+        if (!await IsDepartmentMemberAsync(organizationId, branch, request.DepartmentCode, actor.Value, db, ct))
+            return Results.Forbid();
         if (request.AssignedToIdentityId.HasValue)
         {
             var hasBranchMembership = await db.OrganizationMemberships.AnyAsync(m =>
@@ -201,6 +229,8 @@ public static class ClinicalOrderEndpoints
                 db.BranchMemberships.Any(bm => bm.OrganizationMembershipId == m.Id &&
                     bm.BranchId == branch && bm.IsActive), ct);
             if (!hasBranchMembership) return Results.Forbid();
+            if (!await IsDepartmentMemberAsync(organizationId, branch, request.DepartmentCode,
+                request.AssignedToIdentityId.Value, db, ct)) return Results.Forbid();
         }
         var from = order.StatusCode;
         try { order.Assign(request.DepartmentCode, request.AssignedToIdentityId); }
@@ -217,22 +247,22 @@ public static class ClinicalOrderEndpoints
     private static async Task<IResult> AcceptAsync(Guid organizationId, Guid orderId, HttpContext http,
         VitaCoreDbContext db, CancellationToken ct) =>
         await TransitionAsync(organizationId, orderId, http, db, "ORDER_ACCEPTED",
-            (order, actor) => order.Accept(actor), ct);
+            (order, actor) => order.Accept(actor), ct, requireDepartmentMembership: true);
 
     private static async Task<IResult> StartAsync(Guid organizationId, Guid orderId, HttpContext http,
         VitaCoreDbContext db, CancellationToken ct) =>
         await TransitionAsync(organizationId, orderId, http, db, "ORDER_STARTED",
-            (order, actor) => order.Start(), ct);
+            (order, actor) => order.Start(), ct, requireDepartmentMembership: true);
 
     private static async Task<IResult> CompleteAsync(Guid organizationId, Guid orderId,
         ClinicalOrderTransitionRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct) =>
         await TransitionAsync(organizationId, orderId, http, db, "ORDER_COMPLETED",
-            (order, actor) => order.Complete(actor, request.ResultReference), ct, request.Reason);
+            (order, actor) => order.Complete(actor, request.ResultReference), ct, request.Reason, true);
 
     private static async Task<IResult> RejectAsync(Guid organizationId, Guid orderId,
         ClinicalOrderTransitionRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct) =>
         await TransitionAsync(organizationId, orderId, http, db, "ORDER_REJECTED",
-            (order, actor) => order.Reject(actor, request.Reason ?? string.Empty), ct, request.Reason);
+            (order, actor) => order.Reject(actor, request.Reason ?? string.Empty), ct, request.Reason, true);
 
     private static async Task<IResult> CancelAsync(Guid organizationId, Guid orderId,
         ClinicalOrderTransitionRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct) =>
@@ -241,13 +271,15 @@ public static class ClinicalOrderEndpoints
 
     private static async Task<IResult> TransitionAsync(Guid organizationId, Guid orderId,
         HttpContext http, VitaCoreDbContext db, string action,
-        Action<ClinicalOrder, Guid> transition, CancellationToken ct, string? reason = null)
+        Action<ClinicalOrder, Guid> transition, CancellationToken ct, string? reason = null, bool requireDepartmentMembership = false)
     {
         if (!TryBranch(http, out var branch)) return Results.Forbid();
         var order = await FindOrderAsync(organizationId, orderId, branch, db, ct);
         if (order is null) return Results.NotFound();
         var actor = await CurrentIdentityAsync(http, db, ct);
         if (actor is null) return Results.Forbid();
+        if (requireDepartmentMembership && !await IsDepartmentMemberAsync(organizationId, branch,
+            order.DepartmentCode, actor.Value, db, ct)) return Results.Forbid();
         var from = order.StatusCode;
         try { transition(order, actor.Value); }
         catch (InvalidOperationException ex) { return Results.Conflict(new { code = "INVALID_ORDER_TRANSITION", message = ex.Message }); }

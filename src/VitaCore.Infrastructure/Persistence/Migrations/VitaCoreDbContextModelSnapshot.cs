@@ -2715,6 +2715,115 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
+            modelBuilder.Entity("VitaCore.Domain.Queue.PatientFlowQueueSequence", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("DepartmentId").HasColumnType("uuid");
+                    b.Property<int>("LastIssuedNumber").HasColumnType("integer");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("DepartmentId");
+                    b.HasIndex("OrganizationId", "BranchId", "DepartmentId").IsUnique();
+                    b.ToTable("patient_flow_queue_sequences", "vitacore", t =>
+                        {
+                            t.HasCheckConstraint("CK_patient_flow_queue_sequences_last_number", "\"LastIssuedNumber\" >= 0");
+                            t.HasCheckConstraint("CK_patient_flow_queue_sequences_version", "\"Version\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Queue.PatientFlowQueueEntry", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CalledAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset>("CancelledAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset>("CheckedInAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset>("CompletedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("CreatedByIdentityId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("DepartmentId").HasColumnType("uuid");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<DateTimeOffset>("PausedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("PriorityCode").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<Guid>("PatientId").HasColumnType("uuid");
+                    b.Property<int>("QueueNumber").HasColumnType("integer");
+                    b.Property<string>("StatusCode").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<DateTimeOffset>("StartedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("Token").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");
+                    b.Property<string>("VisitTypeCode").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("CreatedByIdentityId");
+                    b.HasIndex("DepartmentId");
+                    b.HasIndex("PatientId");
+                    b.HasIndex("OrganizationId", "BranchId", "CreatedByIdentityId", "IdempotencyKey").IsUnique();
+                    b.HasIndex("OrganizationId", "BranchId", "DepartmentId", "Token").IsUnique();
+                    b.HasIndex("OrganizationId", "BranchId", "DepartmentId", "StatusCode", "PriorityCode", "CheckedInAtUtc");
+                    b.ToTable("patient_flow_queue_entries", "vitacore", t =>
+                        {
+                            t.HasCheckConstraint("CK_patient_flow_queue_entries_status", "\"StatusCode\" IN ('WAITING','CALLED','IN_CONSULTATION','PAUSED','COMPLETED','CANCELLED')");
+                            t.HasCheckConstraint("CK_patient_flow_queue_entries_priority", "\"PriorityCode\" IN ('ROUTINE','PRIORITY','URGENT')");
+                            t.HasCheckConstraint("CK_patient_flow_queue_entries_number", "\"QueueNumber\" > 0");
+                            t.HasCheckConstraint("CK_patient_flow_queue_entries_version", "\"Version\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Queue.PatientFlowQueueEvent", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("ActorIdentityId").HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("EventCode").IsRequired().HasMaxLength(60).HasColumnType("character varying(60)");
+                    b.Property<string>("FromPriorityCode").HasMaxLength(16).HasColumnType("character varying(16)");
+                    b.Property<string>("FromStatusCode").HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<Guid>("QueueEntryId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("OccurredAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("Reason").HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<string>("ToPriorityCode").HasMaxLength(16).HasColumnType("character varying(16)");
+                    b.Property<string>("ToStatusCode").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("ActorIdentityId");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("QueueEntryId");
+                    b.HasIndex("OrganizationId", "BranchId", "QueueEntryId", "OccurredAtUtc");
+                    b.ToTable("patient_flow_queue_events", "vitacore");
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Queue.PatientFlowQueueSequence", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Clinical.ClinicalDepartment", null).WithMany().HasForeignKey("DepartmentId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Queue.PatientFlowQueueEntry", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("CreatedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Clinical.ClinicalDepartment", null).WithMany().HasForeignKey("DepartmentId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Patients.Patient", null).WithMany().HasForeignKey("PatientId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Queue.PatientFlowQueueEvent", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ActorIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Queue.PatientFlowQueueEntry", null).WithMany().HasForeignKey("QueueEntryId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
 #pragma warning restore 612, 618
         }
     }

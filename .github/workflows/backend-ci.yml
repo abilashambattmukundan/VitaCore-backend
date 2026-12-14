@@ -49,9 +49,3 @@ jobs:
         run: dotnet ef migrations script --idempotent --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj --output /tmp/vitacore-migrations.sql
       - name: Apply migration to ephemeral PostgreSQL
         run: dotnet ef database update --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj
-      - name: Diagnose EF model snapshot
-        if: always()
-        run: |
-          dotnet ef migrations add QueueModelProbe --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj --output-dir Migrations/QueueModelProbe
-          echo "Generated model-probe migration:"
-          find src/VitaCore.Infrastructure/Migrations/QueueModelProbe -type f -name '*.cs' -maxdepth 1 -print -exec sed -n '1,260p' {} \;

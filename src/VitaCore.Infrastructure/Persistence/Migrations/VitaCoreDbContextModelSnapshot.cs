@@ -2766,7 +2766,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("PatientId");
                     b.HasIndex("OrganizationId", "BranchId", "CreatedByIdentityId", "IdempotencyKey").IsUnique();
                     b.HasIndex("OrganizationId", "BranchId", "DepartmentId", "Token").IsUnique();
-                    b.HasIndex("OrganizationId", "BranchId", "DepartmentId", "StatusCode", "PriorityCode", "CheckedInAtUtc");
+                    b.HasIndex("OrganizationId", "BranchId", "DepartmentId", "StatusCode", "PriorityCode", "CheckedInAtUtc").HasDatabaseName("IX_patient_flow_queue_entries_OrganizationId_BranchId_Departm~1");
                     b.ToTable("patient_flow_queue_entries", "vitacore", t =>
                         {
                             t.HasCheckConstraint("CK_patient_flow_queue_entries_status", "\"StatusCode\" IN ('WAITING','CALLED','IN_CONSULTATION','PAUSED','COMPLETED','CANCELLED')");

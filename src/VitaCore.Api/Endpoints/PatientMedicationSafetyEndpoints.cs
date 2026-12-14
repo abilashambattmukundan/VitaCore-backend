@@ -10,7 +10,9 @@ namespace VitaCore.Api.Endpoints;
 public sealed record CreateAllergyStatementRequest(string SubstanceDisplay, string? SubstanceCodeSystem,
     string? SubstanceCode, string Reaction, string SeverityCode, string ClinicalStatusCode,
     string SourceCode, DateTimeOffset? OnsetAtUtc);
-public sealed record CreateAllergyReconciliationRequest(string SourceCode, string? SourceReference, string? Notes);\npublic sealed record ReviewAllergyReconciliationRequest(string DecisionCode);\npublic sealed record CreateMedicationReconciliationRequest(string StatusCode, string SourceCode,
+public sealed record CreateAllergyReconciliationRequest(string SourceCode, string? SourceReference, string? Notes);
+public sealed record ReviewAllergyReconciliationRequest(string DecisionCode);
+public sealed record CreateMedicationReconciliationRequest(string StatusCode, string SourceCode,
     string? SourceReference, string? Notes);
 public sealed record CreateMedicationStatementRequest(string MedicationDisplay, string? MedicationCodeSystem,
     string? MedicationCode, string StatusCode, string SourceCode, string? Dose, string? Route,
@@ -25,7 +27,10 @@ public static class PatientMedicationSafetyEndpoints
         group.MapGet("/allergies", ListAllergiesAsync).RequireAuthorization(AuthorizationPolicies.AllergyRead);
         group.MapPost("/allergies", AddAllergyAsync).RequireAuthorization(AuthorizationPolicies.AllergyManage);
         group.MapPost("/allergies/{allergyId:guid}/verify", VerifyAllergyAsync).RequireAuthorization(AuthorizationPolicies.AllergyVerify);
-        group.MapPost("/allergies/{allergyId:guid}/entered-in-error", EnterAllergyInErrorAsync).RequireAuthorization(AuthorizationPolicies.AllergyManage);\n        group.MapGet("/allergy-reconciliation", ListAllergyReconciliationsAsync).RequireAuthorization(AuthorizationPolicies.AllergyRead);\n        group.MapPost("/allergy-reconciliation", CreateAllergyReconciliationAsync).RequireAuthorization(AuthorizationPolicies.AllergyManage);\n        group.MapPost("/allergy-reconciliation/{reconciliationId:guid}/review", ReviewAllergyReconciliationAsync).RequireAuthorization(AuthorizationPolicies.AllergyVerify);
+        group.MapPost("/allergies/{allergyId:guid}/entered-in-error", EnterAllergyInErrorAsync).RequireAuthorization(AuthorizationPolicies.AllergyManage);
+        group.MapGet("/allergy-reconciliation", ListAllergyReconciliationsAsync).RequireAuthorization(AuthorizationPolicies.AllergyRead);
+        group.MapPost("/allergy-reconciliation", CreateAllergyReconciliationAsync).RequireAuthorization(AuthorizationPolicies.AllergyManage);
+        group.MapPost("/allergy-reconciliation/{reconciliationId:guid}/review", ReviewAllergyReconciliationAsync).RequireAuthorization(AuthorizationPolicies.AllergyVerify);
         group.MapGet("/medication-reconciliation", ListReconciliationsAsync).RequireAuthorization(AuthorizationPolicies.MedicationReconcile);
         group.MapPost("/medication-reconciliation", CreateReconciliationAsync).RequireAuthorization(AuthorizationPolicies.MedicationReconcile);
         group.MapPost("/medication-reconciliation/{reconciliationId:guid}/review", ReviewReconciliationAsync).RequireAuthorization(AuthorizationPolicies.MedicationReconcile);

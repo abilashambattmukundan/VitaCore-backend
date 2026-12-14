@@ -15,7 +15,7 @@ IN PROGRESS — the first order-lifecycle slice is implemented on the backend an
 - Encounter workspace has a typed order API provider and order composer/timeline. Diagnostic completion requires a result reference.
 - Stage 4C: branch-scoped clinical department directory, active department membership grants/revocations, member rosters, and department-specific order queues. Queue access requires active department membership. Assignment and order acceptance/execution are restricted to department members; assigned identities must also retain active organization and branch membership.
 - Frontend includes a permission-gated department workspace for department administration, membership management and queue viewing. Queue-only users receive only their own department list.
-- Backend CI passed on the current feature branch: build, 39 tests (including PostgreSQL API integration), EF migration discovery, idempotent migration SQL and application of all seven migrations to disposable PostgreSQL 16. Frontend CI is being revalidated after the department workspace addition.
+- Backend CI passed on the current feature branch: build, 39 tests (including PostgreSQL API integration), EF migration discovery, idempotent migration SQL and application of all seven migrations to disposable PostgreSQL 16. Frontend CI passed tests, lint, TypeScript typecheck and production build after the department workspace addition. Both repository PRs remain unmerged.
 
 ### Remaining before Stage 4 closeout
 - Allergy statement correction/amendment linkage and reviewer credential governance.
@@ -35,7 +35,8 @@ IN PROGRESS — the first order-lifecycle slice is implemented on the backend an
 ## Clinical safety boundaries
 - A Stage 3 draft medication plan is not a prescription and must never be auto-converted into an order.
 - Medication orders remain non-authorized until an appropriately privileged clinician explicitly reviews and authorizes them. Fail closed when privilege cannot be established.
-- Allergy states must distinguish UNKNOWN, RECONCILIATION_REQUIRED, REVIEWED_NO_KNOWN_ALLERGIES and ALLERGIES_RECORDED. Missing data is not equivalent to no known allergies.
+- Allergy states distinguish UNKNOWN, RECONCILIATION_REQUIRED, REVIEWED_NO_KNOWN_ALLERGIES and ALLERGIES_RECORDED. Any new or changed allergy assertion reopens a completed review; positive review requires every active assertion to be verified. Missing data is not equivalent to no known allergies.
+- Medication reconciliation states distinguish UNKNOWN, RECONCILIATION_REQUIRED, REVIEWED_NO_CURRENT_MEDICATION and MEDICATIONS_RECORDED. A negative review is rejected if current medication statements exist; a positive review requires at least one current statement.
 - Record allergy substance, reaction, clinical status, verification status, source, onset and recorder. Never infer absence of allergy.
 - Do not claim drug-interaction, dose-range, renal/hepatic, pregnancy, paediatric or formulary checks unless a governed, versioned terminology/rules service and required patient context are connected and tested.
 - If mandatory medication safety evidence or service is unavailable, block authorization/dispatch with a clear reason. Never silently downgrade to a warning.
@@ -84,7 +85,12 @@ All routes are under /api/v1/organizations/{organizationId}. Require validated O
 ### Medication safety
 - GET/POST /patients/{patientId}/allergies — list and record allergy statements.
 - POST /patients/{patientId}/allergies/{allergyId}/verify — explicit authorized verification.
-- GET/POST /patients/{patientId}/medication-reconciliation — record source-aware reconciliation.
+- POST /patients/{patientId}/allergies/{allergyId}/entered-in-error — retain and mark an incorrect assertion.
+- GET/POST /patients/{patientId}/allergy-reconciliation — list or start patient-level review.
+- POST /patients/{patientId}/allergy-reconciliation/{reconciliationId}/review — record explicit no-known-allergy or allergies-recorded decision.
+- GET/POST /patients/{patientId}/medication-reconciliation — list or create source-aware snapshots.
+- GET/POST /patients/{patientId}/medication-reconciliation/{reconciliationId}/statements — list or add source-aware medication statements.
+- POST /patients/{patientId}/medication-reconciliation/{reconciliationId}/review — record explicit no-current-medication or medications-recorded decision.
 - POST /orders/{orderId}/medication-safety-assessments — request and persist a versioned assessment; unavailable service blocks authorization.
 - POST /orders/{orderId}/authorize-medication — explicit privileged clinician authorization only after all mandatory gates pass.
 
@@ -126,8 +132,8 @@ Frontend must use typed providers and the shared authenticated API client; provi
 ## Delivery sequence
 1. Add domain model, permissions and database migration.
 2. Implement branch/tenant/encounter-scoped order APIs and lifecycle with idempotency/concurrency.
-3. Implement allergy and medication reconciliation records and authorization gates.
-4. Implement department assignment/acceptance/execution queues and result linkage.
+3. Implement allergy and medication reconciliation records, explicit review decisions and fail-closed medication authorization gates — first slice delivered; prescriber and governed safety provider remain blocked.
+4. Implement department master data, membership grants/revocations and membership-scoped work queues — first slice delivered; result acknowledgement, SLAs and result linkage remain.
 5. Connect frontend workspaces to verified API contracts; unsupported integrations remain explicitly unavailable.
 6. Run backend and frontend validation, inspect the complete diff and update closeout documentation.
 

@@ -18,11 +18,11 @@ Configurable healthcare platform backend built with .NET 10, PostgreSQL and Clea
 - Individual or family-level insurance coverage metadata using vault-token references, never raw policy/card numbers.
 - Opaque identity-provider reference persistence; verification remains pending until a trusted provider integration is connected.
 - `GET /api/v1/identity/me`, liveness/readiness endpoints and development OpenAPI.
-- Six PostgreSQL EF Core migrations, Docker Compose PostgreSQL, environment template, API integration tests and GitHub Actions validation.
+- Seven PostgreSQL EF Core migrations, Docker Compose PostgreSQL, environment template, API integration tests and GitHub Actions validation.
 
 ## Important boundaries
 
-This is an evolving backend foundation, not a production-ready clinical system. The three EF Core migrations have been validated and applied only to ephemeral CI PostgreSQL; no production database has been provisioned or migrated. Patient demographic and consent endpoints exist, but consent is not yet enforced around clinical-record access because clinical record APIs are not implemented. Representative authorizations are recorded but must be explicitly enforced by every future clinical endpoint. Identity-provider verification and insurer/vault integrations are not connected; identity and insurance records remain pending metadata. No raw national ID, identity document, biometric, insurance card or policy number should be stored. Production audit hardening, real OIDC configuration, key management, external integrations, deployment and security review remain outstanding. Do not place real patient data or credentials in this repository.
+This is an evolving backend foundation, not a production-ready clinical system. The current seven EF Core migrations have been validated and applied only to disposable CI PostgreSQL; no production database has been provisioned or migrated. The backend now includes patient registration and consent records, family/representative and insurance metadata, clinical encounters, notes, observations, diagnoses, medication plans, clinical orders, provenance-backed allergy and medication reconciliation, and branch-scoped clinical departments and work queues. However, consent-purpose enforcement is not yet consistent across every clinical read and command; prescriber credential/privilege verification and a governed medication safety service are not connected, so medication authorization remains blocked. Identity-provider verification and insurer/vault integrations are not connected; identity and insurance records remain pending metadata. Pharmacy, LIS, PACS and other external clinical integrations are not live. No raw national ID, identity document, biometric, insurance card or policy number should be stored. Production audit hardening, real OIDC configuration, key management, external integrations, deployment and security review remain outstanding. Do not place real patient data or credentials in this repository.
 
 ## Local development
 
@@ -56,3 +56,10 @@ Family membership does not grant access to a member's clinical record. Represent
 The current feature branch adds branch-scoped allergy statement and medication reconciliation APIs. Allergy assertions retain source, reaction, severity, clinical status, recorder and verification attribution; new assertions start unverified. Medication history is recorded in versioned reconciliation snapshots with source-aware statements and an explicit reviewer. Reviewed snapshots are immutable; changes require a new snapshot.
 
 These APIs are not a clinical safety engine. Patient-level allergy reconciliation decisions (including explicit reviewed-no-known-allergies), clinician credential and prescribing privilege verification, consent-purpose enforcement for all clinical reads, and a governed medication interaction/dose service remain incomplete. Medication authorization and dispatch remain blocked. Do not use this branch for live patient care.
+
+
+## Current feature-branch validation
+
+- Backend: build passed; 39 tests passed, including PostgreSQL API integration tests; EF migration discovery and idempotent migration script validation passed; all seven migrations applied successfully to disposable PostgreSQL 16.
+- Frontend: tests, lint, TypeScript typecheck and production build passed on the department workspace feature branch.
+- Pull requests remain unmerged. These results validate the current implementation slice, not the entire VitaCore roadmap or readiness for live patient care.

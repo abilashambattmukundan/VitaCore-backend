@@ -128,6 +128,7 @@ public static class ClinicalOrderResultEndpoints
             return Results.Created($"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{row.Id}", Map(row));
         }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["result"] = [ex.Message] }); }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { message = "The order changed concurrently. Reload before recording another result." }); }
     }
 
     private static async Task<IResult> AmendAsync(Guid organizationId, Guid orderId, Guid resultId,
@@ -168,5 +169,6 @@ public static class ClinicalOrderResultEndpoints
             return Results.Created($"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{row.Id}", Map(row));
         }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["amendment"] = [ex.Message] }); }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { message = "The order or result changed concurrently. Reload before amending." }); }
     }
 }

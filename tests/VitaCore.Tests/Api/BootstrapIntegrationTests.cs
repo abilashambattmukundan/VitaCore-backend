@@ -375,6 +375,13 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.NotNull(patients);
         Assert.Single(patients);
         Assert.Equal("MRN-1001", patients[0].MedicalRecordNumber);
+
+        using var search = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/patients?search=asha", organizationId, branchId);
+        var searched = await (await _client.SendAsync(search)).Content.ReadFromJsonAsync<PatientSummaryResponse[]>();
+        Assert.NotNull(searched);
+        Assert.Single(searched);
+        Assert.Equal("MRN-1001", searched[0].MedicalRecordNumber);
     }
 
     [Fact]
@@ -500,15 +507,13 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
 
         using var createFamily = CreatePatientRequest(HttpMethod.Post,
             $"/api/v1/organizations/{organizationId}/patient-families", organizationId, branchId,
-            new { familyNumber = "FAM-100", displayName = "Menon Family" });
+            new { familyNumber = "FAM-100", displayName = "Menon Family", patientId = firstPatientId,
+                relationshipCode = "SELF", isPrimaryContact = true });
         var familyResponse = await _client.SendAsync(createFamily);
         Assert.True(familyResponse.StatusCode == HttpStatusCode.Created, await familyResponse.Content.ReadAsStringAsync());
         var family = await familyResponse.Content.ReadFromJsonAsync<PatientFamilyResponse>();
         Assert.NotNull(family);
 
-        using var addFirst = CreatePatientFamilyMemberRequest(organizationId, branchId, family.Id,
-            new { patientId = firstPatientId, relationshipCode = "SELF", isPrimaryContact = true });
-        Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(addFirst)).StatusCode);
         using var addSecond = CreatePatientFamilyMemberRequest(organizationId, branchId, family.Id,
             new { patientId = secondPatientId, relationshipCode = "CHILD", isPrimaryContact = false });
         Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(addSecond)).StatusCode);
@@ -517,6 +522,14 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         var familyDetails = await (await _client.SendAsync(getFamily)).Content.ReadFromJsonAsync<PatientFamilyResponse>();
         Assert.NotNull(familyDetails);
         Assert.Equal(2, familyDetails.Members.Count);
+
+        using var listFamilies = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/patient-families?search=menon", organizationId, branchId);
+        var familyList = await (await _client.SendAsync(listFamilies)).Content.ReadFromJsonAsync<PatientFamilyListResponse[]>();
+        Assert.NotNull(familyList);
+        var listedFamily = Assert.Single(familyList);
+        Assert.Equal(family.Id, listedFamily.Id);
+        Assert.Equal(2, listedFamily.MemberCount);
 
         await using var verify = _factory.Services.CreateAsyncScope();
         var verifyDb = verify.ServiceProvider.GetRequiredService<VitaCoreDbContext>();

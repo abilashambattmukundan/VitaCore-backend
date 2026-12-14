@@ -16,15 +16,17 @@ IN PROGRESS — the first order-lifecycle slice is implemented on the backend an
 - Stage 4C: branch-scoped clinical department directory, active department membership grants/revocations, member rosters, and department-specific order queues. Queue access requires active department membership. Assignment and order acceptance/execution are restricted to department members; assigned identities must also retain active organization and branch membership.
 - Frontend includes a permission-gated department workspace for department administration, membership management and queue viewing. Queue-only users receive only their own department list.
 - Stage 4D: immutable clinical result records for laboratory and imaging orders, preliminary/final status, append-only amendments and entry-in-error actions with mandatory reasons, unique supersedes chain, optimistic order versioning and current-result pointer. Laboratory/imaging completion requires the current final result; preliminary, superseded and entered-in-error results are rejected. Entering the current result in error reopens a completed order and requires a replacement final result.
+- Stage 4D/4E: department receipt acknowledgements are append-only, audited, restricted to active department members, and require a reviewer other than the result author. They explicitly do not constitute clinical interpretation or sign-off. Replacement orders are idempotent, require a reason, cancel the source order, retain supersedes linkage and carry forward order context. Replacement requires ORDER.REPLACE, ORDER.CANCEL and ORDER.CREATE together.
 - Frontend includes result capture, current final-result completion, amendment, entry-in-error and department receipt acknowledgement controls. Manual entry is clearly distinguished from LIS/PACS connectivity; acknowledgement is not clinical interpretation or sign-off.
-- Backend CI passed on the current feature branch before the latest entry-in-error hardening: build, 43 tests (including PostgreSQL API integration), EF migration discovery, idempotent migration SQL and application of all eight migrations to disposable PostgreSQL 16. The current 44-test suite is being revalidated. Frontend CI passed tests, lint, TypeScript typecheck and production build after the department workspace addition. Both repository PRs remain unmerged.
+- Backend full CI passed on commit `cfc8b519527239ac7e7688e48e2a973f20c40e17`: build, 46 tests (including PostgreSQL API integration), EF migration discovery, idempotent migration SQL and application of all 11 migrations to disposable PostgreSQL 16. The latest replacement-permission hardening is undergoing a fresh CI run.
+- Frontend full CI passed on commit `273157ef0cceb8858a066d89b216868cdfad74b8`: 72 tests across 22 files, lint, TypeScript typecheck and production build. The final replacement permission UI gate is undergoing a fresh CI run. Both repository PRs remain unmerged.
 
 ### Remaining before Stage 4 closeout
 - Allergy statement correction/amendment linkage and reviewer credential governance.
 - Prescriber credential/privilege verification and a governed, versioned medication safety assessment service.
 - Department-specific SLA/escalation and on-call routing controls beyond the current accept/start/complete lifecycle. Department result receipt acknowledgement is implemented; it is not clinical interpretation or sign-off.
-- Department acknowledgement/review verification, replacement orders, cancellation reason enforcement across all transitions, consent-purpose checks, and broader concurrency/idempotency coverage.
-- Frontend result entry-in-error, replacement orders, department result acknowledgement/review, medication safety assessment screens and full end-to-end lifecycle coverage.
+- Consent-purpose enforcement across clinical reads and commands, broader concurrency/idempotency coverage, and full replacement-chain navigation/audit timeline.
+- Frontend medication safety assessment screens and full end-to-end lifecycle coverage for replacement chains, department receipt acknowledgement, permissions and concurrent retries.
 - External pharmacy/LIS/PACS integrations remain out of scope until configured and independently validated.
 
 ## Goals
@@ -82,6 +84,8 @@ All routes are under /api/v1/organizations/{organizationId}. Require validated O
 - POST /orders/{orderId}/complete — complete with required outcome/result reference where applicable.
 - POST /orders/{orderId}/reject — reject with reason.
 - POST /orders/{orderId}/cancel — cancel with reason and authorization check.
+- POST /orders/{orderId}/replace — cancel source and create idempotent linked replacement with mandatory reason.
+- GET/POST /orders/{orderId}/results/{resultId}/acknowledgements — read or append department receipt acknowledgements; self-acknowledgement is blocked.
 - POST /orders/{orderId}/amend — append an amendment linked to the superseded order.
 
 ### Medication safety
@@ -109,8 +113,8 @@ All routes are under /api/v1/organizations/{organizationId}. Require validated O
 
 ## Planned permissions
 Use explicit server-side permissions, not UI roles or client-supplied claims:
-- ORDER.READ, ORDER.CREATE, ORDER.SUBMIT, ORDER.CANCEL, ORDER.AMEND.
-- ORDER.DEPARTMENT_ACCEPT, ORDER.DEPARTMENT_EXECUTE.
+- ORDER.READ, ORDER.CREATE, ORDER.SUBMIT, ORDER.CANCEL, ORDER.REPLACE, ORDER.AMEND.
+- ORDER.DEPARTMENT_ACCEPT, ORDER.DEPARTMENT_EXECUTE, ORDER.DEPARTMENT_REVIEW.
 - MEDICATION.RECONCILE, MEDICATION.SAFETY_REVIEW, MEDICATION.AUTHORIZE.
 - ALLERGY.READ, ALLERGY.MANAGE, ALLERGY.VERIFY.
 - DEPARTMENT.READ, DEPARTMENT.MANAGE, ORDER.DEPARTMENT_QUEUE_READ.

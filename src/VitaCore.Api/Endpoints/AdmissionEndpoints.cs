@@ -33,9 +33,9 @@ public static class AdmissionEndpoints
         var group = endpoints.MapGroup("/api/v1/organizations/{organizationId:guid}")
             .WithTags("Admissions and beds").RequireAuthorization();
 
-        group.MapGet("/wards", ListWardsAsync).RequireAuthorization(AuthorizationPolicies.AdtRead);
+        group.MapGet("/wards", ListWardsAsync).RequireAuthorization(AuthorizationPolicies.BedRead);
         group.MapPost("/wards", CreateWardAsync).RequireAuthorization(AuthorizationPolicies.AdtManage);
-        group.MapGet("/beds", ListBedsAsync).RequireAuthorization(AuthorizationPolicies.AdtRead);
+        group.MapGet("/beds", ListBedsAsync).RequireAuthorization(AuthorizationPolicies.BedRead);
         group.MapPost("/beds", CreateBedAsync).RequireAuthorization(AuthorizationPolicies.BedManage);
         group.MapPost("/beds/{bedId:guid}/status", SetBedStatusAsync).RequireAuthorization(AuthorizationPolicies.BedManage);
         group.MapPost("/beds/{bedId:guid}/cleaned", MarkBedCleanAsync).RequireAuthorization(AuthorizationPolicies.HousekeepingManage);

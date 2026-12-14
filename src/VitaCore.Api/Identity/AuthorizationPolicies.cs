@@ -22,6 +22,7 @@ public static class AuthorizationPolicies
     public const string OrderDepartmentAccept = "order.department.accept";
     public const string OrderDepartmentExecute = "order.department.execute";
     public const string OrderDepartmentReview = "order.department.review";
+    public const string OrderReplace = "order.replace";
     public const string OrderCancel = "order.cancel";
     public const string MedicationSafetyReview = "medication.safety.review";
     public const string MedicationAuthorize = "medication.authorize";

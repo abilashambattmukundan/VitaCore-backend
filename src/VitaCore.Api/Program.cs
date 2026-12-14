@@ -41,7 +41,7 @@ else
 }
 builder.Services.AddOpenApi();
 var origins=builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()??[];
-if(origins.Length>0)builder.Services.AddCors(options=>options.AddDefaultPolicy(policy=>policy.WithOrigins(origins).WithHeaders("Authorization","Content-Type","X-Organization-Id","X-Branch-Id","X-VitaCore-Bootstrap-Key").WithMethods("GET","POST","PUT","PATCH","DELETE","OPTIONS").AllowCredentials()));
+if(origins.Length>0)builder.Services.AddCors(options=>options.AddDefaultPolicy(policy=>policy.WithOrigins(origins).WithHeaders("Authorization","Content-Type","X-Organization-Id","X-Branch-Id","X-VitaCore-Bootstrap-Key","Idempotency-Key").WithMethods("GET","POST","PUT","PATCH","DELETE","OPTIONS").AllowCredentials()));
 var app=builder.Build();
 app.UseExceptionHandler(); if(origins.Length>0)app.UseCors(); app.UseAuthentication(); app.UseMiddleware<TenantAccessMiddleware>(); app.UseAuthorization();
 if(app.Environment.IsDevelopment())app.MapOpenApi();

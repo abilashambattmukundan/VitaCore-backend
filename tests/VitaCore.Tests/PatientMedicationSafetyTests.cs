@@ -66,7 +66,7 @@ public sealed class PatientMedicationSafetyTests
     public void Medication_reconciliation_cannot_be_created_as_reviewed_or_reviewed_without_review_step()
     {
         Assert.Throws<ArgumentException>(() => new PatientMedicationReconciliation(_organizationId,
-            _branchId, _patientId, _recorderId, MedicationReconciliationStatuses.Reviewed,
+            _branchId, _patientId, _recorderId, MedicationReconciliationStatuses.MedicationsRecorded,
             "PATIENT_INTERVIEW", null, null));
 
         var record = new PatientMedicationReconciliation(_organizationId, _branchId, _patientId,

@@ -472,7 +472,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             $"/api/v1/organizations/{organizationId}/patient-families", organizationId,
             new { familyNumber = "FAM-100", displayName = "Menon Family" });
         var familyResponse = await _client.SendAsync(createFamily);
-        Assert.Equal(HttpStatusCode.Created, familyResponse.StatusCode);
+        Assert.True(familyResponse.StatusCode == HttpStatusCode.Created, await familyResponse.Content.ReadAsStringAsync());
         var family = await familyResponse.Content.ReadFromJsonAsync<PatientFamilyResponse>();
         Assert.NotNull(family);
 
@@ -583,7 +583,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
                 payerCode = "EXAMPLE_PAYER", coverageVaultReference = "vault:coverage-token-001",
                 effectiveFrom = new DateOnly(2026, 1, 1), effectiveTo = (DateOnly?)null });
         var coverageResponse = await _client.SendAsync(createCoverage);
-        Assert.Equal(HttpStatusCode.Created, coverageResponse.StatusCode);
+        Assert.True(coverageResponse.StatusCode == HttpStatusCode.Created, await coverageResponse.Content.ReadAsStringAsync());
         var coverage = await coverageResponse.Content.ReadFromJsonAsync<InsuranceCoverageResponse>();
         Assert.NotNull(coverage);
         Assert.Null(coverage.PatientId);

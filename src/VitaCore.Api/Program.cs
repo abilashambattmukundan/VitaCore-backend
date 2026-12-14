@@ -23,7 +23,7 @@ builder.Services.AddOpenApi();
 var origins=builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()??[];
 if(origins.Length>0)builder.Services.AddCors(options=>options.AddDefaultPolicy(policy=>policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 var app=builder.Build();
-app.UseExceptionHandler(); if(origins.Length>0)app.UseCors(); app.UseAuthentication(); app.UseMiddleware<TenantAccessMiddleware>(); app.UseAuthorization();
+if (app.Environment.IsEnvironment("Testing") || app.Environment.IsDevelopment()) app.UseDeveloperExceptionPage(); else app.UseExceptionHandler(); if(origins.Length>0)app.UseCors(); app.UseAuthentication(); app.UseMiddleware<TenantAccessMiddleware>(); app.UseAuthorization();
 if(app.Environment.IsDevelopment())app.MapOpenApi();
 app.MapGet("/health/live",()=>Results.Ok(new{status="Healthy"})).AllowAnonymous();
 app.MapGet("/health/ready",async(VitaCoreDbContext db,CancellationToken ct)=>await db.Database.CanConnectAsync(ct)?Results.Ok(new{status="Ready"}):Results.Problem(statusCode:503,title:"Database unavailable.")).AllowAnonymous();

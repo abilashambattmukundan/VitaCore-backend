@@ -196,11 +196,14 @@ public static class PatientMedicationSafetyEndpoints
         var row = await db.PatientAllergyReconciliations.SingleOrDefaultAsync(x => x.Id == reconciliationId &&
             x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId, ct);
         if (row is null) return Results.NotFound();
-        var hasVerifiedActiveAllergy = await db.PatientAllergyStatements.AnyAsync(x =>
+        var activeAllergies = db.PatientAllergyStatements.Where(x =>
             x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId &&
-            x.VerificationStatusCode == AllergyVerificationStatuses.Verified &&
-            x.ClinicalStatusCode == AllergyClinicalStatuses.Active, ct);
-        try { row.Review(actor.Value, request.DecisionCode, hasVerifiedActiveAllergy); }
+            x.ClinicalStatusCode == AllergyClinicalStatuses.Active &&
+            x.VerificationStatusCode != AllergyVerificationStatuses.EnteredInError);
+        var hasActiveAllergy = await activeAllergies.AnyAsync(ct);
+        var hasVerifiedActiveAllergy = await activeAllergies.AnyAsync(x =>
+            x.VerificationStatusCode == AllergyVerificationStatuses.Verified, ct);
+        try { row.Review(actor.Value, request.DecisionCode, hasActiveAllergy, hasVerifiedActiveAllergy); }
         catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["decisionCode"] = [ex.Message] }); }
         await AddAuditAsync(http, db, organizationId, actor.Value, "PATIENT_ALLERGY_RECONCILIATION_REVIEWED",

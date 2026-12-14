@@ -1263,4 +1263,123 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
     }
 
 
+    [Fact]
+    public async Task Admission_bed_transfer_discharge_and_housekeeping_lifecycle_is_audited_and_idempotent()
+    {
+        await BootstrapTenantAsync();
+
+        Guid organizationId;
+        Guid branchId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+        }
+
+        using var createPatient = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId,
+            new { medicalRecordNumber = "MRN-ADT-1", givenName = "Anika", familyName = "Rao",
+                dateOfBirth = new DateOnly(1984, 4, 12), preferredName = (string?)null,
+                phone = (string?)null, email = (string?)null });
+        var patientResponse = await _client.SendAsync(createPatient);
+        Assert.Equal(HttpStatusCode.Created, patientResponse.StatusCode);
+        var patient = await patientResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var patientId = patient.GetProperty("id").GetGuid();
+
+        using var createWard = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/wards", organizationId, branchId,
+            new { wardCode = "MED-A", displayName = "Medical Ward A" });
+        var wardResponse = await _client.SendAsync(createWard);
+        Assert.Equal(HttpStatusCode.Created, wardResponse.StatusCode);
+        var ward = await wardResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var wardId = ward.GetProperty("id").GetGuid();
+
+        using var createBedOne = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/beds", organizationId, branchId,
+            new { wardId, bedCode = "MED-A-101", roomNumber = "101", bedTypeCode = "STANDARD" });
+        var bedOneResponse = await _client.SendAsync(createBedOne);
+        Assert.Equal(HttpStatusCode.Created, bedOneResponse.StatusCode);
+        var bedOne = await bedOneResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var bedOneId = bedOne.GetProperty("id").GetGuid();
+
+        using var createBedTwo = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/beds", organizationId, branchId,
+            new { wardId, bedCode = "MED-A-102", roomNumber = "102", bedTypeCode = "STANDARD" });
+        var bedTwoResponse = await _client.SendAsync(createBedTwo);
+        Assert.Equal(HttpStatusCode.Created, bedTwoResponse.StatusCode);
+        var bedTwo = await bedTwoResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var bedTwoId = bedTwo.GetProperty("id").GetGuid();
+
+        var admissionPath = $"/api/v1/organizations/{organizationId}/admissions";
+        using var createAdmission = CreatePatientRequest(HttpMethod.Post, admissionPath,
+            organizationId, branchId, new { patientId, wardId, bedId = bedOneId,
+                admissionNumber = "ADM-ADT-1", admissionReason = "Inpatient observation." });
+        createAdmission.Headers.Add("Idempotency-Key", "adt-integration-create-1");
+        var admissionResponse = await _client.SendAsync(createAdmission);
+        Assert.Equal(HttpStatusCode.Created, admissionResponse.StatusCode);
+        var admission = await admissionResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var admissionId = admission.GetProperty("id").GetGuid();
+
+        using var replayAdmission = CreatePatientRequest(HttpMethod.Post, admissionPath,
+            organizationId, branchId, new { patientId, wardId, bedId = bedOneId,
+                admissionNumber = "ADM-ADT-1", admissionReason = "Inpatient observation." });
+        replayAdmission.Headers.Add("Idempotency-Key", "adt-integration-create-1");
+        var replayResponse = await _client.SendAsync(replayAdmission);
+        Assert.Equal(HttpStatusCode.OK, replayResponse.StatusCode);
+        Assert.Equal(admissionId, (await replayResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
+
+        using var conflictingReplay = CreatePatientRequest(HttpMethod.Post, admissionPath,
+            organizationId, branchId, new { patientId, wardId, bedId = bedTwoId,
+                admissionNumber = "ADM-ADT-1", admissionReason = "Inpatient observation." });
+        conflictingReplay.Headers.Add("Idempotency-Key", "adt-integration-create-1");
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(conflictingReplay)).StatusCode);
+
+        using var bedsBeforeTransfer = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/beds", organizationId, branchId);
+        var bedsBefore = await (await _client.SendAsync(bedsBeforeTransfer)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("OCCUPIED", bedsBefore.EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == bedOneId).GetProperty("statusCode").GetString());
+        Assert.Equal("AVAILABLE", bedsBefore.EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == bedTwoId).GetProperty("statusCode").GetString());
+
+        using var transfer = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/admissions/{admissionId}/transfer",
+            organizationId, branchId, new { targetWardId = wardId, targetBedId = bedTwoId, reason = "Higher observation requirement." });
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(transfer)).StatusCode);
+
+        using var requestDischarge = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/admissions/{admissionId}/request-discharge",
+            organizationId, branchId, new { reason = "Clinically cleared for discharge." });
+        var dischargeRequestResponse = await _client.SendAsync(requestDischarge);
+        Assert.Equal(HttpStatusCode.OK, dischargeRequestResponse.StatusCode);
+        Assert.Equal("DISCHARGE_PENDING", (await dischargeRequestResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("statusCode").GetString());
+
+        using var bedsDuringDischarge = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/beds", organizationId, branchId);
+        var bedsDuring = await (await _client.SendAsync(bedsDuringDischarge)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("OCCUPIED", bedsDuring.EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == bedTwoId).GetProperty("statusCode").GetString());
+
+        using var completeDischarge = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/admissions/{admissionId}/discharge",
+            organizationId, branchId);
+        var completeDischargeResponse = await _client.SendAsync(completeDischarge);
+        Assert.Equal(HttpStatusCode.OK, completeDischargeResponse.StatusCode);
+        Assert.Equal("DISCHARGED", (await completeDischargeResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("statusCode").GetString());
+
+        using var cleanBedOne = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/beds/{bedOneId}/cleaned", organizationId, branchId);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(cleanBedOne)).StatusCode);
+        using var cleanBedTwo = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/beds/{bedTwoId}/cleaned", organizationId, branchId);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(cleanBedTwo)).StatusCode);
+
+        using var history = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/admissions/{admissionId}/events", organizationId, branchId);
+        var historyResponse = await _client.SendAsync(history);
+        Assert.Equal(HttpStatusCode.OK, historyResponse.StatusCode);
+        var events = await historyResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(new[] { "ADMITTED", "TRANSFERRED", "DISCHARGE_REQUESTED", "DISCHARGED" },
+            events.EnumerateArray().Select(x => x.GetProperty("eventCode").GetString()).ToArray());
+    }
+
+
 }

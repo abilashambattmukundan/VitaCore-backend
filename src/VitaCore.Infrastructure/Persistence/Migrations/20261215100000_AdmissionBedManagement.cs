@@ -62,7 +62,6 @@ public sealed class AdmissionBedManagement : Migration
         CREATE UNIQUE INDEX "IX_patient_admissions_OrganizationId_BranchId_AdmissionNumber" ON "vitacore"."patient_admissions" ("OrganizationId","BranchId","AdmissionNumber");
         CREATE UNIQUE INDEX "IX_patient_admissions_OrganizationId_AdmittedByIdentityId_IdempotencyKey" ON "vitacore"."patient_admissions" ("OrganizationId","AdmittedByIdentityId","IdempotencyKey");
         CREATE INDEX "IX_patient_admissions_OrganizationId_BranchId_PatientId_StatusCode" ON "vitacore"."patient_admissions" ("OrganizationId","BranchId","PatientId","StatusCode");
-        CREATE INDEX "IX_patient_admissions_BedId" ON "vitacore"."patient_admissions" ("BedId");
         CREATE INDEX "IX_patient_admissions_WardId" ON "vitacore"."patient_admissions" ("WardId");
         CREATE INDEX "IX_patient_admissions_BranchId" ON "vitacore"."patient_admissions" ("BranchId");
         CREATE INDEX "IX_patient_admissions_AdmittedByIdentityId" ON "vitacore"."patient_admissions" ("AdmittedByIdentityId");

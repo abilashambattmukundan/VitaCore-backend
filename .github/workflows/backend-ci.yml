@@ -26,6 +26,8 @@ jobs:
     env:
       ConnectionStrings__VitaCore: Host=localhost;Port=5432;Database=vitacore;Username=postgres;Password=postgres
       VITACORE_TEST_CONNECTION: Host=localhost;Port=5432;Database=vitacore_tests;Username=postgres;Password=postgres
+      Authentication__Authority: https://login.microsoftonline.com/common/v2.0
+      Authentication__Audience: api://vitacore-ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -37,6 +39,18 @@ jobs:
         run: dotnet restore VitaCore.sln
       - name: Build
         run: dotnet build VitaCore.sln --configuration Release --no-restore
+      - name: Scaffold EF model alignment migration
+        run: dotnet ef migrations add SnapshotAlignmentProbe --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj --output-dir Persistence/Migrations/Probe
+      - name: Rebuild generated EF model snapshot
+        run: dotnet build VitaCore.sln --configuration Release --no-restore
+      - name: Preserve generated model alignment output
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitacore-ef-snapshot-probe
+          path: |
+            src/VitaCore.Infrastructure/Persistence/Migrations/Probe/*.cs
+            src/VitaCore.Infrastructure/Persistence/Migrations/VitaCoreDbContextModelSnapshot.cs
+          if-no-files-found: error
       - name: Install EF Core CLI
         run: dotnet tool install --global dotnet-ef --version 10.0.16
       - name: Test (domain and PostgreSQL API integration)

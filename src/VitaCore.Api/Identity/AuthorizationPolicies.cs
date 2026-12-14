@@ -24,6 +24,10 @@ public static class AuthorizationPolicies
     public const string OrderCancel = "order.cancel";
     public const string MedicationSafetyReview = "medication.safety.review";
     public const string MedicationAuthorize = "medication.authorize";
+    public const string AllergyRead = "allergy.read";
+    public const string AllergyManage = "allergy.manage";
+    public const string AllergyVerify = "allergy.verify";
+    public const string MedicationReconcile = "medication.reconcile";
 
     public static void AddVitaCorePolicies(this IServiceCollection services)
     {
@@ -46,6 +50,10 @@ public static class AuthorizationPolicies
             Add(options, OrderCancel, "ORDER.CANCEL");
             Add(options, MedicationSafetyReview, "MEDICATION.SAFETY_REVIEW");
             Add(options, MedicationAuthorize, "MEDICATION.AUTHORIZE");
+            Add(options, AllergyRead, "ALLERGY.READ", "ALLERGY.MANAGE", "ALLERGY.VERIFY");
+            Add(options, AllergyManage, "ALLERGY.MANAGE");
+            Add(options, AllergyVerify, "ALLERGY.VERIFY");
+            Add(options, MedicationReconcile, "MEDICATION.RECONCILE");
         });
     }
 

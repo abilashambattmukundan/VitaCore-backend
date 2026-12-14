@@ -28,6 +28,7 @@ public static class PlatformBootstrapEndpoints
         ("ORDER.SUBMIT","Submit clinical orders."),
         ("ORDER.DEPARTMENT_ACCEPT","Assign, accept or reject department orders."),
         ("ORDER.DEPARTMENT_EXECUTE","Start and complete department orders."),
+        ("ORDER.DEPARTMENT_REVIEW","Acknowledge current final results for the assigned department."),
         ("ORDER.CANCEL","Cancel clinical orders."),
         ("MEDICATION.SAFETY_REVIEW","Review medication safety assessments."),
         ("MEDICATION.AUTHORIZE","Authorize medication orders with verified prescriber privilege."),

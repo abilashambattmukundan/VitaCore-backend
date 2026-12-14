@@ -43,6 +43,7 @@ public sealed record ClinicalOrderStatusEventResponse(
     string? Reason, int OrderVersion, Guid ActorIdentityId, DateTimeOffset OccurredAtUtc);
 
 public sealed record ClinicalOrderTransitionRequest(string? Reason, string? ResultReference);
+public sealed record ReplaceClinicalOrderRequest(string OrderNumber, string Reason);
 public sealed record AssignClinicalOrderRequest(string DepartmentCode, Guid? AssignedToIdentityId);
 
 public static class ClinicalOrderEndpoints
@@ -61,6 +62,7 @@ public static class ClinicalOrderEndpoints
         group.MapPost("/{orderId:guid}/complete", CompleteAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentExecute);
         group.MapPost("/{orderId:guid}/reject", RejectAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentAccept);
         group.MapPost("/{orderId:guid}/cancel", CancelAsync).RequireAuthorization(AuthorizationPolicies.OrderCancel);
+        group.MapPost("/{orderId:guid}/replace", ReplaceAsync).RequireAuthorization(AuthorizationPolicies.OrderReplace);
         group.MapPost("/{orderId:guid}/medication-safety-assessments", MedicationSafetyUnavailableAsync)
             .RequireAuthorization(AuthorizationPolicies.MedicationSafetyReview);
         group.MapPost("/{orderId:guid}/authorize-medication", AuthorizeMedicationAsync)
@@ -284,6 +286,67 @@ public static class ClinicalOrderEndpoints
         ClinicalOrderTransitionRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct) =>
         await TransitionAsync(organizationId, orderId, http, db, "ORDER_REJECTED",
             (order, actor) => order.Reject(actor, request.Reason ?? string.Empty), ct, request.Reason, true);
+
+    private static async Task<IResult> ReplaceAsync(Guid organizationId, Guid orderId,
+        ReplaceClinicalOrderRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        var idempotencyKey = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(idempotencyKey))
+            return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED", message = "Idempotency-Key is required." });
+        var prior = await FindOrderAsync(organizationId, orderId, branch, db, ct);
+        if (prior is null) return Results.NotFound();
+        var replay = await db.ClinicalOrders.SingleOrDefaultAsync(x => x.OrganizationId == organizationId &&
+            x.BranchId == branch && x.IdempotencyKey == idempotencyKey, ct);
+        if (replay is not null)
+            return replay.SupersedesOrderId == prior.Id
+                ? Results.Ok(Map(replay))
+                : Results.Conflict(new { code = "IDEMPOTENCY_KEY_CONFLICT", message = "The idempotency key belongs to a different order." });
+        if (string.IsNullOrWhiteSpace(request.OrderNumber) || string.IsNullOrWhiteSpace(request.Reason) ||
+            request.Reason.Trim().Length > 1000)
+            return Results.ValidationProblem(new Dictionary<string, string[]> {
+                ["replacement"] = ["A new order number and a reason up to 1000 characters are required."]
+            });
+        if (prior.StatusCode is ClinicalOrderStatuses.Completed or ClinicalOrderStatuses.Cancelled or ClinicalOrderStatuses.Rejected)
+            return Results.Conflict(new { message = "Only a draft, submitted, accepted or in-progress order can be replaced." });
+        if (await db.ClinicalOrders.AnyAsync(x => x.SupersedesOrderId == prior.Id, ct))
+            return Results.Conflict(new { message = "This order already has a replacement." });
+        if (!string.IsNullOrWhiteSpace(prior.DepartmentCode) &&
+            !await IsDepartmentMemberAsync(organizationId, branch, prior.DepartmentCode, actor.Value, db, ct))
+            return Results.Forbid();
+
+        ClinicalOrder replacement;
+        var previousStatus = prior.StatusCode;
+        try
+        {
+            replacement = new ClinicalOrder(organizationId, branch, prior.PatientId, prior.EncounterId,
+                actor.Value, request.OrderNumber.Trim(), prior.CategoryCode, prior.Display, prior.PriorityCode,
+                prior.CodeSystem, prior.OrderCode, prior.Indication, prior.Instructions, idempotencyKey.Trim(),
+                prior.DepartmentCode, prior.MedicationDoseValue, prior.MedicationDoseUnit,
+                prior.MedicationRouteCode, prior.MedicationFrequencyCode, prior.MedicationDuration,
+                prior.MedicationQuantity, prior.MedicationQuantityUnit, prior.Id, request.Reason.Trim());
+            prior.Cancel(actor.Value, request.Reason.Trim());
+        }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["replacement"] = [ex.Message] }); }
+        catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+
+        db.ClinicalOrders.Add(replacement);
+        db.ClinicalOrderStatusEvents.Add(new ClinicalOrderStatusEvent(organizationId, prior.Id,
+            actor.Value, previousStatus, ClinicalOrderStatuses.Cancelled, "ORDER_REPLACED",
+            request.Reason.Trim(), prior.Version));
+        db.ClinicalOrderStatusEvents.Add(new ClinicalOrderStatusEvent(organizationId, replacement.Id,
+            actor.Value, "NONE", ClinicalOrderStatuses.Draft, "ORDER_REPLACEMENT_CREATED",
+            request.Reason.Trim(), replacement.Version));
+        db.AuditEvents.Add(new AuditEvent(actor.Value, organizationId, "CLINICAL_ORDER_REPLACED",
+            "ClinicalOrder", prior.Id.ToString(), "SUCCESS", http.TraceIdentifier));
+        db.AuditEvents.Add(new AuditEvent(actor.Value, organizationId, "CLINICAL_ORDER_REPLACEMENT_CREATED",
+            "ClinicalOrder", replacement.Id.ToString(), "SUCCESS", http.TraceIdentifier));
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) { return Results.Conflict(new { code = "ORDER_REPLACEMENT_CONFLICT", message = "The replacement number, idempotency key or source-order link is already in use." }); }
+        return Results.Created($"/api/v1/organizations/{organizationId}/orders/{replacement.Id}", Map(replacement));
+    }
 
     private static async Task<IResult> CancelAsync(Guid organizationId, Guid orderId,
         ClinicalOrderTransitionRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct) =>

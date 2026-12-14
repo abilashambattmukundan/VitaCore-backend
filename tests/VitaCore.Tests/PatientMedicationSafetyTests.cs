@@ -51,6 +51,15 @@ public sealed class PatientMedicationSafetyTests
         Assert.Equal(verifier, allergy.VerifiedByIdentityId);
         Assert.NotNull(allergy.VerifiedAtUtc);
         Assert.Throws<InvalidOperationException>(() => allergy.Verify(Guid.NewGuid()));
+
+        Assert.Throws<ArgumentException>(() => allergy.MarkEnteredInError(Guid.NewGuid(), " "));
+        var correctionActor = Guid.NewGuid();
+        allergy.MarkEnteredInError(correctionActor, "Recorded against the wrong patient.");
+        Assert.Equal(AllergyVerificationStatuses.EnteredInError, allergy.VerificationStatusCode);
+        Assert.Equal(correctionActor, allergy.EnteredInErrorByIdentityId);
+        Assert.NotNull(allergy.EnteredInErrorAtUtc);
+        Assert.Equal("Recorded against the wrong patient.", allergy.EnteredInErrorReason);
+        Assert.Throws<InvalidOperationException>(() => allergy.MarkEnteredInError(Guid.NewGuid(), "Duplicate correction."));
     }
 
     [Fact]

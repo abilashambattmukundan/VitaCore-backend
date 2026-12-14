@@ -65,6 +65,21 @@ public static class PatientMedicationSafetyEndpoints
         await Task.CompletedTask;
     }
 
+    private static async Task EnsureAllergyReviewRequiredAsync(Guid organizationId, Guid branchId,
+        Guid patientId, Guid actorId, Guid changedStatementId, HttpContext http,
+        VitaCoreDbContext db, CancellationToken ct)
+    {
+        var latest = await db.PatientAllergyReconciliations.Where(x =>
+            x.OrganizationId == organizationId && x.BranchId == branchId && x.PatientId == patientId)
+            .OrderByDescending(x => x.RecordedAtUtc).FirstOrDefaultAsync(ct);
+        if (latest?.StatusCode == PatientAllergyReconciliationStatuses.ReconciliationRequired) return;
+        var review = new PatientAllergyReconciliation(organizationId, branchId, patientId, actorId,
+            "ALLERGY_CHANGE", changedStatementId.ToString(), "An allergy assertion changed after the previous review. Re-review is required.");
+        db.PatientAllergyReconciliations.Add(review);
+        await AddAuditAsync(http, db, organizationId, actorId, "PATIENT_ALLERGY_RECONCILIATION_REQUIRED",
+            "PatientAllergyReconciliation", review.Id, ct);
+    }
+
     private static object Map(PatientAllergyStatement x) => new
     {
         x.Id, x.PatientId, x.SubstanceDisplay, x.SubstanceCodeSystem, x.SubstanceCode,
@@ -127,6 +142,7 @@ public static class PatientMedicationSafetyEndpoints
                 request.SubstanceDisplay, request.Reaction, request.SeverityCode, request.ClinicalStatusCode,
                 request.SourceCode, request.SubstanceCodeSystem, request.SubstanceCode, request.OnsetAtUtc);
             db.PatientAllergyStatements.Add(row);
+            await EnsureAllergyReviewRequiredAsync(organizationId, branch, patientId, actor.Value, row.Id, http, db, ct);
             await AddAuditAsync(http, db, organizationId, actor.Value, "PATIENT_ALLERGY_RECORDED",
                 "PatientAllergyStatement", row.Id, ct);
             await db.SaveChangesAsync(ct);
@@ -147,6 +163,7 @@ public static class PatientMedicationSafetyEndpoints
         try { row.Verify(actor.Value); }
         catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["allergy"] = [ex.Message] }); }
+        await EnsureAllergyReviewRequiredAsync(organizationId, branch, patientId, actor.Value, row.Id, http, db, ct);
         await AddAuditAsync(http, db, organizationId, actor.Value, "PATIENT_ALLERGY_VERIFIED",
             "PatientAllergyStatement", row.Id, ct);
         await db.SaveChangesAsync(ct);
@@ -164,6 +181,7 @@ public static class PatientMedicationSafetyEndpoints
         if (row is null) return Results.NotFound();
         try { row.MarkEnteredInError(actor.Value); }
         catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+        await EnsureAllergyReviewRequiredAsync(organizationId, branch, patientId, actor.Value, row.Id, http, db, ct);
         await AddAuditAsync(http, db, organizationId, actor.Value, "PATIENT_ALLERGY_ENTERED_IN_ERROR",
             "PatientAllergyStatement", row.Id, ct);
         await db.SaveChangesAsync(ct);
@@ -193,6 +211,10 @@ public static class PatientMedicationSafetyEndpoints
         if (!await PatientExistsAsync(organizationId, patientId, branch, db, ct)) return Results.NotFound();
         var actor = await CurrentIdentityAsync(http, db, ct);
         if (actor is null) return Results.Forbid();
+        var openReviewExists = await db.PatientAllergyReconciliations.AnyAsync(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId &&
+            x.StatusCode == PatientAllergyReconciliationStatuses.ReconciliationRequired, ct);
+        if (openReviewExists) return Results.Conflict(new { message = "An allergy reconciliation is already awaiting review." });
         try
         {
             var row = new PatientAllergyReconciliation(organizationId, branch, patientId, actor.Value,

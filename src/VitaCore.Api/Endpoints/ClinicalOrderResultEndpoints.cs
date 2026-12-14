@@ -53,8 +53,6 @@ public static class ClinicalOrderResultEndpoints
             x.Id == resultId && x.OrderId == orderId && x.OrganizationId == organizationId &&
             x.BranchId == branch, ct);
         if (result is null) return Results.NotFound();
-        if (!await IsDepartmentMemberAsync(organizationId, branch, order.DepartmentCode, actor.Value, db, ct))
-            return Results.Forbid();
         var rows = await db.ClinicalOrderResultAcknowledgements.AsNoTracking()
             .Where(x => x.OrganizationId == organizationId && x.BranchId == branch &&
                 x.OrderId == orderId && x.ResultId == resultId)

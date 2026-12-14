@@ -257,9 +257,28 @@ public static class ClinicalOrderEndpoints
             (order, actor) => order.Start(), ct, requireDepartmentMembership: true);
 
     private static async Task<IResult> CompleteAsync(Guid organizationId, Guid orderId,
-        ClinicalOrderTransitionRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct) =>
-        await TransitionAsync(organizationId, orderId, http, db, "ORDER_COMPLETED",
-            (order, actor) => order.Complete(actor, request.ResultReference), ct, request.Reason, true);
+        ClinicalOrderTransitionRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var order = await FindOrderAsync(organizationId, orderId, branch, db, ct);
+        if (order is null) return Results.NotFound();
+        if (order.CategoryCode is ClinicalOrderCategories.Laboratory or ClinicalOrderCategories.Imaging)
+        {
+            if (!Guid.TryParse(request.ResultReference, out var resultId))
+                return Results.ValidationProblem(new Dictionary<string, string[]> {
+                    ["resultReference"] = ["A final internal result record is required to complete this order."]
+                });
+            var result = await db.ClinicalOrderResults.SingleOrDefaultAsync(x => x.Id == resultId &&
+                x.OrderId == orderId && x.OrganizationId == organizationId && x.BranchId == branch &&
+                x.PatientId == order.PatientId && x.EncounterId == order.EncounterId, ct);
+            if (result is null || !ClinicalOrderResultStatuses.IsFinal(result.StatusCode))
+                return Results.Conflict(new { message = "A final result belonging to this order is required." });
+            var superseded = await db.ClinicalOrderResults.AnyAsync(x => x.SupersedesResultId == result.Id, ct);
+            if (superseded) return Results.Conflict(new { message = "The selected result has been superseded. Use the latest final result." });
+        }
+        return await TransitionAsync(organizationId, orderId, http, db, "ORDER_COMPLETED",
+            (current, actor) => current.Complete(actor, request.ResultReference), ct, request.Reason, true);
+    }
 
     private static async Task<IResult> RejectAsync(Guid organizationId, Guid orderId,
         ClinicalOrderTransitionRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct) =>

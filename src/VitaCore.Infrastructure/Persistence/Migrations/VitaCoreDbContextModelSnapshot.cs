@@ -486,6 +486,39 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.ToTable("clinical_observations", "vitacore");
                 });
 
+            modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrderResultAcknowledgement", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null)
+                        .WithMany()
+                        .HasForeignKey("AcknowledgedByIdentityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VitaCore.Domain.Clinical.ClinicalOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VitaCore.Domain.Clinical.ClinicalOrderResult", null)
+                        .WithMany()
+                        .HasForeignKey("ResultId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -671,6 +704,60 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("OrganizationId", "BranchId", "CategoryCode", "StatusCode", "CreatedAtUtc");
 
                     b.ToTable("clinical_orders", "vitacore");
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrderResultAcknowledgement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AcknowledgedByIdentityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AcknowledgedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("ResultId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcknowledgedByIdentityId");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.HasIndex("ResultId");
+
+                    b.HasIndex("ResultId", "AcknowledgedByIdentityId")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "BranchId", "ResultId", "AcknowledgedAtUtc");
+
+                    b.ToTable("clinical_order_result_acknowledgements", "vitacore");
                 });
 
             modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrderResult", b =>

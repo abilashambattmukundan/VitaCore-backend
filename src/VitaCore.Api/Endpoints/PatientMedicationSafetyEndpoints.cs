@@ -12,7 +12,7 @@ public sealed record CreateAllergyStatementRequest(string SubstanceDisplay, stri
     string SourceCode, DateTimeOffset? OnsetAtUtc);
 public sealed record CreateAllergyReconciliationRequest(string SourceCode, string? SourceReference, string? Notes);
 public sealed record ReviewAllergyReconciliationRequest(string DecisionCode);
-public sealed record CreateMedicationReconciliationRequest(string StatusCode, string SourceCode,
+public sealed record ReviewMedicationReconciliationRequest(string DecisionCode);\npublic sealed record CreateMedicationReconciliationRequest(string StatusCode, string SourceCode,
     string? SourceReference, string? Notes);
 public sealed record CreateMedicationStatementRequest(string MedicationDisplay, string? MedicationCodeSystem,
     string? MedicationCode, string StatusCode, string SourceCode, string? Dose, string? Route,
@@ -269,7 +269,8 @@ public static class PatientMedicationSafetyEndpoints
     }
 
     private static async Task<IResult> ReviewReconciliationAsync(Guid organizationId, Guid patientId,
-        Guid reconciliationId, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+        Guid reconciliationId, ReviewMedicationReconciliationRequest request, HttpContext http,
+        VitaCoreDbContext db, CancellationToken ct)
     {
         if (!TryBranch(http, out var branch)) return Results.Forbid();
         var actor = await CurrentIdentityAsync(http, db, ct);
@@ -277,8 +278,14 @@ public static class PatientMedicationSafetyEndpoints
         var row = await db.PatientMedicationReconciliations.SingleOrDefaultAsync(x => x.Id == reconciliationId &&
             x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId, ct);
         if (row is null) return Results.NotFound();
-        try { row.Review(actor.Value); }
+        var currentMedicationStatuses = new[] { MedicationStatementStatuses.Taking,
+            MedicationStatementStatuses.Reported, MedicationStatementStatuses.OnHold };
+        var hasCurrentMedication = await db.PatientMedicationStatements.AnyAsync(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId &&
+            x.ReconciliationId == reconciliationId && currentMedicationStatuses.Contains(x.StatusCode), ct);
+        try { row.Review(actor.Value, request.DecisionCode, hasCurrentMedication); }
         catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["decisionCode"] = [ex.Message] }); }
         await AddAuditAsync(http, db, organizationId, actor.Value, "MEDICATION_RECONCILIATION_REVIEWED",
             "PatientMedicationReconciliation", row.Id, ct);
         await db.SaveChangesAsync(ct);
@@ -314,7 +321,7 @@ public static class PatientMedicationSafetyEndpoints
             x.Id == reconciliationId && x.OrganizationId == organizationId && x.BranchId == branch &&
             x.PatientId == patientId, ct);
         if (reconciliation is null) return Results.NotFound();
-        if (reconciliation.StatusCode == MedicationReconciliationStatuses.Reviewed)
+        if (MedicationReconciliationStatuses.IsReviewed(reconciliation.StatusCode))
             return Results.Conflict(new { message = "Reviewed reconciliation snapshots are immutable. Start a new reconciliation to record changes." });
         try
         {

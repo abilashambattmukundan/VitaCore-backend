@@ -21,6 +21,7 @@ public static class AuthorizationPolicies
     public const string OrderSubmit = "order.submit";
     public const string OrderDepartmentAccept = "order.department.accept";
     public const string OrderDepartmentExecute = "order.department.execute";
+    public const string OrderDepartmentReview = "order.department.review";
     public const string OrderCancel = "order.cancel";
     public const string MedicationSafetyReview = "medication.safety.review";
     public const string MedicationAuthorize = "medication.authorize";
@@ -50,6 +51,7 @@ public static class AuthorizationPolicies
             Add(options, OrderSubmit, "ORDER.SUBMIT");
             Add(options, OrderDepartmentAccept, "ORDER.DEPARTMENT_ACCEPT");
             Add(options, OrderDepartmentExecute, "ORDER.DEPARTMENT_EXECUTE");
+            Add(options, OrderDepartmentReview, "ORDER.DEPARTMENT_REVIEW");
             Add(options, OrderCancel, "ORDER.CANCEL");
             Add(options, MedicationSafetyReview, "MEDICATION.SAFETY_REVIEW");
             Add(options, MedicationAuthorize, "MEDICATION.AUTHORIZE");

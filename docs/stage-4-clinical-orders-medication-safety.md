@@ -117,7 +117,7 @@ Use explicit server-side permissions, not UI roles or client-supplied claims:
 - ORDER.DEPARTMENT_ACCEPT, ORDER.DEPARTMENT_EXECUTE, ORDER.DEPARTMENT_REVIEW.
 - MEDICATION.RECONCILE, MEDICATION.SAFETY_REVIEW, MEDICATION.AUTHORIZE.
 - ALLERGY.READ, ALLERGY.MANAGE, ALLERGY.VERIFY.
-- DEPARTMENT.READ, DEPARTMENT.MANAGE, ORDER.DEPARTMENT_QUEUE_READ.
+- DEPARTMENT.READ, DEPARTMENT.MANAGE, ORDER.DEPARTMENT_QUEUE_READ, ORDER.REPLACE.
 
 Prescribing/medication authorization privileges are separate from general clinical write access. Department staff do not gain prescriber privileges by accepting or executing orders.
 

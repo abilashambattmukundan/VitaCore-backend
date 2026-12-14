@@ -438,4 +438,168 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         return request;
     }
 
+
+    [Fact]
+    public async Task Family_membership_does_not_create_representative_access()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        Guid firstPatientId;
+        Guid secondPatientId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+        }
+
+        async Task<Guid> RegisterAsync(string mrn, string givenName)
+        {
+            using var request = CreatePatientRequest(HttpMethod.Post,
+                $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId,
+                new { medicalRecordNumber = mrn, givenName, familyName = "Test", dateOfBirth = new DateOnly(1990, 1, 1),
+                    preferredName = (string?)null, phone = (string?)null, email = (string?)null });
+            var response = await _client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<PatientSummaryResponse>())!.Id;
+        }
+
+        firstPatientId = await RegisterAsync("FAMILY-A-01", "Anaya");
+        secondPatientId = await RegisterAsync("FAMILY-A-02", "Arjun");
+
+        using var createFamily = CreateOrganizationRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patient-families", organizationId,
+            new { familyNumber = "FAM-100", displayName = "Menon Family" });
+        var familyResponse = await _client.SendAsync(createFamily);
+        Assert.Equal(HttpStatusCode.Created, familyResponse.StatusCode);
+        var family = await familyResponse.Content.ReadFromJsonAsync<PatientFamilyResponse>();
+        Assert.NotNull(family);
+
+        using var addFirst = CreatePatientFamilyMemberRequest(organizationId, branchId, family.Id,
+            new { patientId = firstPatientId, relationshipCode = "SELF", isPrimaryContact = true });
+        Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(addFirst)).StatusCode);
+        using var addSecond = CreatePatientFamilyMemberRequest(organizationId, branchId, family.Id,
+            new { patientId = secondPatientId, relationshipCode = "CHILD", isPrimaryContact = false });
+        Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(addSecond)).StatusCode);
+
+        using var getFamily = CreatePatientFamilyMemberRequest(organizationId, branchId, family.Id, null, HttpMethod.Get);
+        var familyDetails = await (await _client.SendAsync(getFamily)).Content.ReadFromJsonAsync<PatientFamilyResponse>();
+        Assert.NotNull(familyDetails);
+        Assert.Equal(2, familyDetails.Members.Count);
+
+        await using var verify = _factory.Services.CreateAsyncScope();
+        var verifyDb = verify.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+        Assert.Equal(2, await verifyDb.PatientFamilyMembers.CountAsync(x => x.FamilyId == family.Id));
+        Assert.Equal(0, await verifyDb.PatientRepresentativeAuthorizations.CountAsync());
+    }
+
+    [Fact]
+    public async Task Representative_access_requires_explicit_scoped_authorization_and_can_be_revoked()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+        }
+
+        async Task<Guid> RegisterAsync(string mrn, string givenName)
+        {
+            using var request = CreatePatientRequest(HttpMethod.Post,
+                $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId,
+                new { medicalRecordNumber = mrn, givenName, familyName = "Test", dateOfBirth = new DateOnly(1990, 1, 1),
+                    preferredName = (string?)null, phone = (string?)null, email = (string?)null });
+            var response = await _client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<PatientSummaryResponse>())!.Id;
+        }
+
+        var patientId = await RegisterAsync("REPRESENTED-01", "Maya");
+        var representativeId = await RegisterAsync("REPRESENTATIVE-01", "Rohan");
+        using var grant = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients/{patientId}/representatives",
+            organizationId, branchId,
+            new { representativePatientId = representativeId, authorityCode = "LEGAL_GUARDIAN",
+                scopeCode = "APPOINTMENT_AND_RECORD_ACCESS", expiresAtUtc = (DateTimeOffset?)null,
+                evidenceReference = "CONSENT-EVIDENCE-REP-01" });
+        var response = await _client.SendAsync(grant);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var authorization = await response.Content.ReadFromJsonAsync<RepresentativeAuthorizationResponse>();
+        Assert.NotNull(authorization);
+
+        using var revoke = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients/{patientId}/representatives/{authorization.Id}/revoke",
+            organizationId, branchId);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.SendAsync(revoke)).StatusCode);
+
+        await using var verify = _factory.Services.CreateAsyncScope();
+        var verifyDb = verify.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+        var stored = await verifyDb.PatientRepresentativeAuthorizations.SingleAsync(x => x.Id == authorization.Id);
+        Assert.NotNull(stored.RevokedAtUtc);
+        Assert.False(stored.IsEffective(DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public async Task Family_insurance_uses_vault_reference_and_separates_family_from_patient_ownership()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+        }
+
+        using var patientRequest = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId,
+            new { medicalRecordNumber = "INS-FAMILY-01", givenName = "Neha", familyName = "Test",
+                dateOfBirth = new DateOnly(1991, 2, 3), preferredName = (string?)null,
+                phone = (string?)null, email = (string?)null });
+        var patientResponse = await _client.SendAsync(patientRequest);
+        Assert.Equal(HttpStatusCode.Created, patientResponse.StatusCode);
+        var patient = await patientResponse.Content.ReadFromJsonAsync<PatientSummaryResponse>();
+
+        using var familyRequest = CreateOrganizationRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patient-families", organizationId,
+            new { familyNumber = "INS-FAM-01", displayName = "Nair Household" });
+        var familyResponse = await _client.SendAsync(familyRequest);
+        Assert.Equal(HttpStatusCode.Created, familyResponse.StatusCode);
+        var family = await familyResponse.Content.ReadFromJsonAsync<PatientFamilyResponse>();
+
+        using var addMember = CreatePatientFamilyMemberRequest(organizationId, branchId, family!.Id,
+            new { patientId = patient!.Id, relationshipCode = "SELF", isPrimaryContact = true });
+        Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(addMember)).StatusCode);
+
+        using var createCoverage = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients/insurance-coverages",
+            organizationId, branchId,
+            new { patientId = (Guid?)null, familyId = family.Id, coverageOrder = "PRIMARY",
+                payerCode = "EXAMPLE_PAYER", coverageVaultReference = "vault:coverage-token-001",
+                effectiveFrom = new DateOnly(2026, 1, 1), effectiveTo = (DateOnly?)null });
+        var coverageResponse = await _client.SendAsync(createCoverage);
+        Assert.Equal(HttpStatusCode.Created, coverageResponse.StatusCode);
+        var coverage = await coverageResponse.Content.ReadFromJsonAsync<InsuranceCoverageResponse>();
+        Assert.NotNull(coverage);
+        Assert.Null(coverage.PatientId);
+        Assert.Equal(family.Id, coverage.FamilyId);
+        Assert.Equal("PENDING", coverage.VerificationStatus);
+    }
+
+    private static HttpRequestMessage CreatePatientFamilyMemberRequest(
+        Guid organizationId, Guid branchId, Guid familyId, object? body, HttpMethod? method = null)
+    {
+        var request = CreateOrganizationRequest(method ?? HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patient-families/{familyId}" +
+            ((method ?? HttpMethod.Post) == HttpMethod.Post ? "/members" : ""),
+            organizationId, body);
+        request.Headers.Add("X-Branch-Id", branchId.ToString());
+        return request;
+    }
+
 }

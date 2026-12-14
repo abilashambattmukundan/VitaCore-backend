@@ -12,6 +12,8 @@ public sealed record CreateClinicalOrderResultRequest(
     string? Unit, string? InterpretationCode, string? Summary, string SourceCode,
     string? SourceReference, DateTimeOffset? ObservedAtUtc);
 
+public sealed record EnterClinicalOrderResultInErrorRequest(string Reason);
+
 public sealed record AmendClinicalOrderResultRequest(
     string ResultTypeCode, string Display, string? ResultCode, string? Value,
     string? Unit, string? InterpretationCode, string? Summary, string SourceCode,
@@ -26,6 +28,7 @@ public static class ClinicalOrderResultEndpoints
         group.MapGet("", ListAsync).RequireAuthorization(AuthorizationPolicies.OrderRead);
         group.MapPost("", CreateAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentExecute);
         group.MapPost("/{resultId:guid}/amend", AmendAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentExecute);
+        group.MapPost("/{resultId:guid}/enter-in-error", EnterInErrorAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentExecute);
         return endpoints;
     }
 
@@ -170,5 +173,51 @@ public static class ClinicalOrderResultEndpoints
         }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["amendment"] = [ex.Message] }); }
         catch (DbUpdateConcurrencyException) { return Results.Conflict(new { message = "The order or result changed concurrently. Reload before amending." }); }
+    }
+    private static async Task<IResult> EnterInErrorAsync(Guid organizationId, Guid orderId, Guid resultId,
+        EnterClinicalOrderResultInErrorRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        var order = await db.ClinicalOrders.SingleOrDefaultAsync(x => x.Id == orderId &&
+            x.OrganizationId == organizationId && x.BranchId == branch, ct);
+        if (order is null) return Results.NotFound();
+        if (order.StatusCode is not (ClinicalOrderStatuses.InProgress or ClinicalOrderStatuses.Completed))
+            return Results.Conflict(new { message = "Only active or completed orders can have a result entered in error." });
+        if (!await IsDepartmentMemberAsync(organizationId, branch, order.DepartmentCode, actor.Value, db, ct))
+            return Results.Forbid();
+        var prior = await db.ClinicalOrderResults.SingleOrDefaultAsync(x => x.Id == resultId &&
+            x.OrderId == orderId && x.OrganizationId == organizationId && x.BranchId == branch, ct);
+        if (prior is null) return Results.NotFound();
+        if (prior.StatusCode == ClinicalOrderResultStatuses.EnteredInError ||
+            await db.ClinicalOrderResults.AnyAsync(x => x.SupersedesResultId == prior.Id, ct))
+            return Results.Conflict(new { message = "Only the current result can be entered in error." });
+        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 1000)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["A reason up to 1000 characters is required."] });
+        if (order.StatusCode == ClinicalOrderStatuses.Completed && order.ResultReference != prior.Id.ToString())
+            return Results.Conflict(new { message = "Only the current completed result can reopen the order." });
+        try
+        {
+            var row = new ClinicalOrderResult(organizationId, branch, order.PatientId, order.EncounterId,
+                order.Id, actor.Value, prior.ResultTypeCode, ClinicalOrderResultStatuses.EnteredInError,
+                prior.Display, prior.ResultCode, prior.Value, prior.Unit, prior.InterpretationCode,
+                prior.Summary, prior.SourceCode, prior.SourceReference, prior.ObservedAtUtc,
+                prior.Id, request.Reason.Trim());
+            var from = order.StatusCode;
+            var previousVersion = order.Version;
+            order.InvalidateCurrentResultReference(actor.Value, prior.Id.ToString(), request.Reason.Trim());
+            if (order.Version != previousVersion)
+                db.ClinicalOrderStatusEvents.Add(new ClinicalOrderStatusEvent(organizationId, order.Id,
+                    actor.Value, from, order.StatusCode, "ORDER_RESULT_ENTERED_IN_ERROR",
+                    request.Reason.Trim(), order.Version));
+            db.ClinicalOrderResults.Add(row);
+            await AddAuditAsync(http, db, organizationId, actor.Value, "CLINICAL_ORDER_RESULT_ENTERED_IN_ERROR", row.Id, ct);
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{row.Id}", Map(row));
+        }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["result"] = [ex.Message] }); }
+        catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { message = "The order or result changed concurrently. Reload before retrying." }); }
     }
 }

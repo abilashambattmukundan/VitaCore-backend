@@ -108,6 +108,19 @@ public sealed class AdmissionBedManagement : Migration
         CREATE INDEX "IX_hospital_bed_status_events_BedId" ON "vitacore"."hospital_bed_status_events" ("BedId");
         CREATE INDEX "IX_hospital_bed_status_events_BranchId" ON "vitacore"."hospital_bed_status_events" ("BranchId");
         CREATE INDEX "IX_hospital_bed_status_events_ActorIdentityId" ON "vitacore"."hospital_bed_status_events" ("ActorIdentityId");
+
+        CREATE OR REPLACE FUNCTION "vitacore"."reject_adt_event_mutation"()
+        RETURNS trigger LANGUAGE plpgsql AS $
+        BEGIN
+          RAISE EXCEPTION 'ADT event history is append-only';
+        END;
+        $;
+        CREATE TRIGGER "TR_patient_admission_events_immutable"
+          BEFORE UPDATE OR DELETE ON "vitacore"."patient_admission_events"
+          FOR EACH ROW EXECUTE FUNCTION "vitacore"."reject_adt_event_mutation"();
+        CREATE TRIGGER "TR_hospital_bed_status_events_immutable"
+          BEFORE UPDATE OR DELETE ON "vitacore"."hospital_bed_status_events"
+          FOR EACH ROW EXECUTE FUNCTION "vitacore"."reject_adt_event_mutation"();
         """);
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
@@ -116,5 +129,6 @@ public sealed class AdmissionBedManagement : Migration
         DROP TABLE IF EXISTS "vitacore"."patient_admissions";
         DROP TABLE IF EXISTS "vitacore"."hospital_beds";
         DROP TABLE IF EXISTS "vitacore"."hospital_wards";
+        DROP FUNCTION IF EXISTS "vitacore"."reject_adt_event_mutation"();
         """);
 }

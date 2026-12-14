@@ -273,7 +273,7 @@ public sealed class PatientAllergyReconciliation : Entity
     public DateTimeOffset? ReviewedAtUtc { get; private set; }
     public int Version { get; private set; }
 
-    public void Review(Guid reviewerIdentityId, string decisionCode, bool hasActiveAllergy, bool hasVerifiedActiveAllergy, DateTimeOffset? now = null)
+    public void Review(Guid reviewerIdentityId, string decisionCode, bool hasActiveAllergy, bool hasVerifiedActiveAllergy, bool hasUnverifiedActiveAllergy, DateTimeOffset? now = null)
     {
         if (reviewerIdentityId == Guid.Empty) throw new ArgumentException("Reviewer identity is required.");
         if (StatusCode != PatientAllergyReconciliationStatuses.ReconciliationRequired)

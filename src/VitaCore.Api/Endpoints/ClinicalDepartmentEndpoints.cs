@@ -180,8 +180,8 @@ public static class ClinicalDepartmentEndpoints
         if (!isMember) return Results.Forbid();
         var query = db.ClinicalOrders.AsNoTracking().Where(x => x.OrganizationId == organizationId &&
             x.BranchId == branch && x.DepartmentCode == department.DepartmentCode &&
-            x.StatusCode != ClinicalOrderStatuses.Completed && x.StatusCode != ClinicalOrderStatuses.Cancelled &&
-            x.StatusCode != ClinicalOrderStatuses.Rejected);
+            (x.StatusCode == ClinicalOrderStatuses.Submitted || x.StatusCode == ClinicalOrderStatuses.Accepted ||
+             x.StatusCode == ClinicalOrderStatuses.InProgress));
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.StatusCode == status.Trim().ToUpperInvariant());
         if (!string.IsNullOrWhiteSpace(category)) query = query.Where(x => x.CategoryCode == category.Trim().ToUpperInvariant());
         var rows = await query.OrderByDescending(x => x.PriorityCode).ThenBy(x => x.CreatedAtUtc).Take(200)

@@ -465,6 +465,11 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             $"/api/v1/organizations/{organizationId}/patients");
         request.Headers.Add("X-Organization-Id", organizationId.ToString());
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.SendAsync(request)).StatusCode);
+
+        using var familyRequest = new HttpRequestMessage(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/patient-families");
+        familyRequest.Headers.Add("X-Organization-Id", organizationId.ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.SendAsync(familyRequest)).StatusCode);
     }
 
     private static HttpRequestMessage CreatePatientRequest(

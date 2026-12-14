@@ -78,3 +78,25 @@ The list is scoped to the selected organization. Only active branch grants to ac
 ## Authentication configuration and CORS
 
 Outside the automated Testing environment, the API fails fast when either OIDC Authority or Audience is missing. There is no anonymous or development-token bypass. Configure the API registration to issue access tokens for the configured audience and ensure the SPA requests that API scope. Configure explicit frontend origins in `Cors:AllowedOrigins`; credentials are enabled only for those origins. Allowed request headers include Authorization and the organization/branch selectors.
+
+## Stage 2 — Patient registry and family services
+
+All patient and family endpoints require a validated bearer token, explicit organization selector, selected authorized branch, and the relevant effective permission. Responses are scoped to active patients in that branch. The server independently validates the organization/branch context; frontend visibility is not an authorization boundary.
+
+| Method | Endpoint | Permission | Purpose |
+|---|---|---|---|
+| GET | `/organizations/{organizationId}/patients?search={text}` | `PATIENT.READ` | List up to 100 active branch patients; optional search matches MRN, given name, family name or preferred name |
+| POST | `/organizations/{organizationId}/patients` | `PATIENT.MANAGE` | Register a patient in the selected branch; MRN is unique within the organization |
+| GET | `/organizations/{organizationId}/patients/{patientId}/consents` | `PATIENT.READ` | Read patient consent history |
+| POST | `/organizations/{organizationId}/patients/{patientId}/consents` | `PATIENT.MANAGE` | Grant a consent record and write an audit event |
+| POST | `/organizations/{organizationId}/patients/{patientId}/consents/{consentId}/revoke` | `PATIENT.MANAGE` | Revoke an effective consent and write an audit event |
+| GET | `/organizations/{organizationId}/patient-families?search={text}` | `PATIENT.READ` | List up to 100 families with at least one active patient in the selected branch; member count is branch-scoped |
+| POST | `/organizations/{organizationId}/patient-families` | `PATIENT.FAMILY_MANAGE` | Create a family; optional first patient link is committed with the family in one database save |
+| GET | `/organizations/{organizationId}/patient-families/{familyId}` | `PATIENT.READ` | Read family details and members visible in the selected branch |
+| POST | `/organizations/{organizationId}/patient-families/{familyId}/members` | `PATIENT.FAMILY_MANAGE` | Link another active patient from the selected branch |
+
+Patient and family search text is limited to 100 characters. Results are capped at 100 records per request. A family is listed only when it has an active patient member in the selected branch. Family membership does not grant representative authority; representative authorizations remain a separate, explicit, scoped workflow.
+
+Patient registration returns a minimal demographic summary and does not expose phone/email in directory results. Consent evidence must be represented by a secure evidence reference; do not send document contents or raw identity numbers through these endpoints.
+
+The organization patient registry frontend now consumes these contracts. The patient self-service portal, appointment booking, clinical records, document delivery, insurer verification and representative authority management remain separate integrations and must not be represented as live patient-facing capabilities.

@@ -528,13 +528,14 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         var allergyId = allergy.GetProperty("id").GetGuid();
         Assert.Equal("UNVERIFIED", allergy.GetProperty("verificationStatusCode").GetString());
 
-        using var startSecondReview = CreatePatientRequest(HttpMethod.Post,
-            patientPath + "/allergy-reconciliation", organizationId, branchId,
-            new { sourceCode = "CLINICIAN_INTERVIEW", sourceReference = (string?)null, notes = (string?)null });
-        var secondReviewResponse = await _client.SendAsync(startSecondReview);
-        Assert.Equal(HttpStatusCode.Created, secondReviewResponse.StatusCode);
-        var secondReview = await secondReviewResponse.Content.ReadFromJsonAsync<JsonElement>();
-        var secondReviewId = secondReview.GetProperty("id").GetGuid();
+        using var listAfterAllergyChange = CreatePatientRequest(HttpMethod.Get,
+            patientPath + "/allergy-reconciliation", organizationId, branchId);
+        var reviewListResponse = await _client.SendAsync(listAfterAllergyChange);
+        Assert.Equal(HttpStatusCode.OK, reviewListResponse.StatusCode);
+        var reviewList = await reviewListResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var secondReviewId = reviewList.GetProperty("items")[0].GetProperty("id").GetGuid();
+        Assert.Equal("RECONCILIATION_REQUIRED",
+            reviewList.GetProperty("currentStatus").GetString());
 
         using var rejectNegative = CreatePatientRequest(HttpMethod.Post,
             patientPath + $"/allergy-reconciliation/{secondReviewId}/review", organizationId, branchId,

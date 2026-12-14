@@ -45,6 +45,8 @@ jobs:
         run: dotnet ef migrations add ResultModelProbe --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj --output-dir Persistence/Migrations/Probe
       - name: Rebuild generated model snapshot
         run: dotnet build VitaCore.sln --configuration Release --no-restore
+      - name: Capture generated snapshot diff
+        run: git diff -- src/VitaCore.Infrastructure/Persistence/Migrations/VitaCoreDbContextModelSnapshot.cs > /tmp/model-snapshot.diff
       - name: Upload model alignment probe
         uses: actions/upload-artifact@v4
         with:
@@ -52,6 +54,7 @@ jobs:
           path: |
             src/VitaCore.Infrastructure/Persistence/Migrations/Probe/*.cs
             src/VitaCore.Infrastructure/Persistence/Migrations/VitaCoreDbContextModelSnapshot.cs
+            /tmp/model-snapshot.diff
           if-no-files-found: error
       - name: Test (domain and PostgreSQL API integration)
         run: dotnet test VitaCore.sln --configuration Release --no-build --logger "trx;LogFileName=vitacore-tests.trx"

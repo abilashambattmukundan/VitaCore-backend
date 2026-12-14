@@ -23,6 +23,14 @@ public static class PlatformBootstrapEndpoints
         ("INSURANCE.MANAGE","Manage patient and family insurance coverage references."),
         ("CLINICAL.READ","Read clinical records."),
         ("CLINICAL.MANAGE","Manage clinical workflows."),
+        ("ORDER.READ","Read clinical orders and department queues."),
+        ("ORDER.CREATE","Create clinical orders."),
+        ("ORDER.SUBMIT","Submit clinical orders."),
+        ("ORDER.DEPARTMENT_ACCEPT","Assign, accept or reject department orders."),
+        ("ORDER.DEPARTMENT_EXECUTE","Start and complete department orders."),
+        ("ORDER.CANCEL","Cancel clinical orders."),
+        ("MEDICATION.SAFETY_REVIEW","Review medication safety assessments."),
+        ("MEDICATION.AUTHORIZE","Authorize medication orders with verified prescriber privilege."),
         
     ];
     public static IEndpointRouteBuilder MapPlatformBootstrapEndpoints(this IEndpointRouteBuilder endpoints)

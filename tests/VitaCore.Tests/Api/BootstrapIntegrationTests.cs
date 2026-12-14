@@ -468,8 +468,8 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         firstPatientId = await RegisterAsync("FAMILY-A-01", "Anaya");
         secondPatientId = await RegisterAsync("FAMILY-A-02", "Arjun");
 
-        using var createFamily = CreateOrganizationRequest(HttpMethod.Post,
-            $"/api/v1/organizations/{organizationId}/patient-families", organizationId,
+        using var createFamily = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patient-families", organizationId, branchId,
             new { familyNumber = "FAM-100", displayName = "Menon Family" });
         var familyResponse = await _client.SendAsync(createFamily);
         Assert.True(familyResponse.StatusCode == HttpStatusCode.Created, await familyResponse.Content.ReadAsStringAsync());
@@ -565,8 +565,8 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(HttpStatusCode.Created, patientResponse.StatusCode);
         var patient = await patientResponse.Content.ReadFromJsonAsync<PatientSummaryResponse>();
 
-        using var familyRequest = CreateOrganizationRequest(HttpMethod.Post,
-            $"/api/v1/organizations/{organizationId}/patient-families", organizationId,
+        using var familyRequest = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patient-families", organizationId, branchId,
             new { familyNumber = "INS-FAM-01", displayName = "Nair Household" });
         var familyResponse = await _client.SendAsync(familyRequest);
         Assert.True(familyResponse.StatusCode == HttpStatusCode.Created, await familyResponse.Content.ReadAsStringAsync());

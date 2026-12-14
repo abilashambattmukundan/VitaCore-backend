@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using VitaCore.Api.Identity;
+using VitaCore.Application.Clinical;
 using VitaCore.Domain.Auditing;
 using VitaCore.Domain.Clinical;
 using VitaCore.Infrastructure.Persistence;
@@ -63,7 +64,7 @@ public static class ClinicalOrderEndpoints
         group.MapPost("/{orderId:guid}/reject", RejectAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentAccept);
         group.MapPost("/{orderId:guid}/cancel", CancelAsync).RequireAuthorization(AuthorizationPolicies.OrderCancel);
         group.MapPost("/{orderId:guid}/replace", ReplaceAsync).RequireAuthorization(AuthorizationPolicies.OrderReplace);
-        group.MapPost("/{orderId:guid}/medication-safety-assessments", MedicationSafetyUnavailableAsync)
+        group.MapPost("/{orderId:guid}/medication-safety-assessments", MedicationSafetyAssessmentAsync)
             .RequireAuthorization(AuthorizationPolicies.MedicationSafetyReview);
         group.MapPost("/{orderId:guid}/authorize-medication", AuthorizeMedicationAsync)
             .RequireAuthorization(AuthorizationPolicies.MedicationAuthorize);
@@ -377,29 +378,102 @@ public static class ClinicalOrderEndpoints
         return Results.Ok(Map(order));
     }
 
-    private static async Task<IResult> MedicationSafetyUnavailableAsync(Guid organizationId, Guid orderId,
-        HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    private static async Task<IResult> MedicationSafetyAssessmentAsync(Guid organizationId, Guid orderId,
+        HttpContext http, VitaCoreDbContext db, IMedicationSafetyAssessmentProvider provider, CancellationToken ct)
     {
         if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
         var order = await FindOrderAsync(organizationId, orderId, branch, db, ct);
         if (order is null) return Results.NotFound();
-        if (order.CategoryCode != ClinicalOrderCategories.Medication) return Results.Conflict(new { code = "NOT_MEDICATION_ORDER" });
-        return Results.Problem(statusCode: 503, title: "Medication safety review is unavailable.",
-            detail: "No governed medication terminology and safety service is connected. The order remains a draft and cannot be submitted or authorized.",
-            extensions: new Dictionary<string, object?> { ["code"] = "SAFETY_REVIEW_UNAVAILABLE" });
+        if (order.CategoryCode != ClinicalOrderCategories.Medication)
+            return Results.Conflict(new { code = "NOT_MEDICATION_ORDER" });
+        if (order.StatusCode != ClinicalOrderStatuses.Draft)
+            return Results.Conflict(new { code = "MEDICATION_ORDER_NOT_DRAFT" });
+
+        var allergyReview = await db.PatientAllergyReconciliations.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == order.PatientId)
+            .OrderByDescending(x => x.RecordedAtUtc).FirstOrDefaultAsync(ct);
+        if (allergyReview is null || allergyReview.StatusCode == PatientAllergyReconciliationStatuses.ReconciliationRequired)
+            return Results.Conflict(new { code = "ALLERGY_RECONCILIATION_REQUIRED", message = "A current, explicitly reviewed allergy reconciliation is required." });
+
+        var medicationReview = await db.PatientMedicationReconciliations.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == order.PatientId)
+            .OrderByDescending(x => x.ReconciledAtUtc).FirstOrDefaultAsync(ct);
+        if (medicationReview is null || !MedicationReconciliationStatuses.IsReviewed(medicationReview.StatusCode))
+            return Results.Conflict(new { code = "MEDICATION_RECONCILIATION_REQUIRED", message = "A current, explicitly reviewed medication reconciliation is required." });
+
+        var allergies = await db.PatientAllergyStatements.AsNoTracking().Where(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == order.PatientId &&
+            x.ClinicalStatusCode == "ACTIVE" && x.VerificationStatusCode != "ENTERED_IN_ERROR")
+            .Select(x => new MedicationSafetyAllergyInput(x.SubstanceDisplay, x.SubstanceCodeSystem,
+                x.SubstanceCode, x.Reaction, x.SeverityCode, x.VerificationStatusCode)).ToListAsync(ct);
+        if (allergyReview.StatusCode == PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies && allergies.Count != 0)
+            return Results.Conflict(new { code = "ALLERGY_REVIEW_STALE", message = "Active allergy assertions conflict with the reviewed no-known-allergies decision." });
+        if (allergyReview.StatusCode == PatientAllergyReconciliationStatuses.AllergiesRecorded &&
+            (allergies.Count == 0 || allergies.Any(x => x.VerificationStatusCode != "VERIFIED")))
+            return Results.Conflict(new { code = "ALLERGY_REVIEW_STALE", message = "Recorded allergies must remain present and verified before safety review." });
+
+        var medications = await db.PatientMedicationStatements.AsNoTracking().Where(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == order.PatientId &&
+            x.ReconciliationId == medicationReview.Id &&
+            (x.StatusCode == "TAKING" || x.StatusCode == "ON_HOLD" || x.StatusCode == "REPORTED") &&
+            (x.EffectiveToUtc == null || x.EffectiveToUtc > DateTimeOffset.UtcNow))
+            .Select(x => new MedicationSafetyMedicationInput(x.MedicationDisplay, x.MedicationCodeSystem,
+                x.MedicationCode, x.StatusCode, x.Dose, x.Route, x.Frequency)).ToListAsync(ct);
+        if (medicationReview.StatusCode == "REVIEWED_NO_CURRENT_MEDICATION" && medications.Count != 0)
+            return Results.Conflict(new { code = "MEDICATION_REVIEW_STALE", message = "Current medication statements conflict with the reviewed no-current-medication decision." });
+        if (medicationReview.StatusCode == "MEDICATIONS_RECORDED" && medications.Count == 0)
+            return Results.Conflict(new { code = "MEDICATION_REVIEW_STALE", message = "The reviewed medication list is no longer available." });
+
+        var input = new MedicationSafetyAssessmentInput(organizationId, branch, order.PatientId,
+            order.Id, actor.Value, order.Display, order.CodeSystem, order.OrderCode,
+            order.MedicationDoseValue, order.MedicationDoseUnit, order.MedicationRouteCode,
+            order.MedicationFrequencyCode, order.MedicationDuration, order.MedicationQuantity,
+            order.MedicationQuantityUnit, allergyReview.StatusCode, medicationReview.StatusCode,
+            allergies, medications);
+        var outcome = await provider.AssessAsync(input, ct);
+        if (outcome.StatusCode == "UNAVAILABLE" || string.IsNullOrWhiteSpace(outcome.AssessmentReference))
+            return Results.Problem(statusCode: 503, title: "Medication safety review is unavailable.",
+                detail: outcome.Message ?? "A governed medication safety provider is not configured or did not return a traceable assessment.",
+                extensions: new Dictionary<string, object?> { ["code"] = outcome.ReasonCode ?? "SAFETY_REVIEW_UNAVAILABLE" });
+        try { order.RecordSafetyAssessment(outcome.StatusCode, outcome.AssessmentReference, outcome.AssessedAtUtc); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["assessment"] = [ex.Message] }); }
+        catch (InvalidOperationException ex) { return Results.Conflict(new { code = "SAFETY_ASSESSMENT_REJECTED", message = ex.Message }); }
+        db.AuditEvents.Add(new AuditEvent(actor.Value, organizationId, "MEDICATION_SAFETY_ASSESSMENT_RECORDED",
+            "ClinicalOrder", order.Id.ToString(), "SUCCESS", http.TraceIdentifier));
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { code = "ORDER_VERSION_CONFLICT", message = "Order changed during safety review. Reload and retry." }); }
+        var response = new { order = Map(order), assessment = new {
+            outcome.StatusCode, outcome.AssessmentReference, outcome.ReasonCode,
+            outcome.Message, outcome.RuleSetVersion, outcome.AssessedAtUtc } };
+        return outcome.StatusCode == "PASSED" ? Results.Ok(response) : Results.Conflict(response);
     }
 
     private static async Task<IResult> AuthorizeMedicationAsync(Guid organizationId, Guid orderId,
-        HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+        HttpContext http, VitaCoreDbContext db, IPrescriberPrivilegeVerifier verifier, CancellationToken ct)
     {
         if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
         var order = await FindOrderAsync(organizationId, orderId, branch, db, ct);
         if (order is null) return Results.NotFound();
-        if (order.CategoryCode != ClinicalOrderCategories.Medication) return Results.Conflict(new { code = "NOT_MEDICATION_ORDER" });
-        return Results.Conflict(new
-        {
-            code = "MEDICATION_AUTHORIZATION_BLOCKED",
-            message = "Medication authorization is blocked until patient allergy and medication reconciliation, prescriber privilege verification, and a governed medication safety assessment are implemented and available."
-        });
+        if (order.CategoryCode != ClinicalOrderCategories.Medication)
+            return Results.Conflict(new { code = "NOT_MEDICATION_ORDER" });
+        var verification = await verifier.VerifyAsync(organizationId, branch, actor.Value, ct);
+        if (!verification.IsAvailable)
+            return Results.Problem(statusCode: 503, title: "Prescriber privilege verification is unavailable.",
+                detail: verification.Message ?? "No credential and scoped prescriber-privilege verification service is configured.",
+                extensions: new Dictionary<string, object?> { ["code"] = verification.ReasonCode ?? "PRESCRIBER_PRIVILEGE_UNAVAILABLE" });
+        if (!verification.IsAuthorized)
+            return Results.Forbid();
+        try { order.AuthorizeMedication(actor.Value); }
+        catch (InvalidOperationException ex) { return Results.Conflict(new { code = "MEDICATION_AUTHORIZATION_BLOCKED", message = ex.Message }); }
+        db.AuditEvents.Add(new AuditEvent(actor.Value, organizationId, "MEDICATION_ORDER_AUTHORIZED",
+            "ClinicalOrder", order.Id.ToString(), "SUCCESS", http.TraceIdentifier));
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { code = "ORDER_VERSION_CONFLICT", message = "Order changed during authorization. Reload and retry." }); }
+        return Results.Ok(Map(order));
     }
+
 }

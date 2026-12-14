@@ -136,13 +136,17 @@ public static class PatientFlowQueueEndpoints
         if (idempotencyKey.Length > 120)
             return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_INVALID", message = "Idempotency-Key must not exceed 120 characters." });
 
+        var visitTypeCode = request.VisitTypeCode?.Trim().ToUpperInvariant();
+        if (visitTypeCode is not ("CONSULTATION" or "FOLLOW_UP" or "REVIEW" or "PROCEDURE_REVIEW" or "LABORATORY" or "IMAGING" or "EMERGENCY"))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["visitTypeCode"] = ["Unsupported visit type."] });
+
         var existing = await db.PatientFlowQueueEntries.SingleOrDefaultAsync(x =>
             x.OrganizationId == organizationId && x.BranchId == branch &&
             x.CreatedByIdentityId == actor.Value && x.IdempotencyKey == idempotencyKey, ct);
         if (existing is not null)
         {
             if (existing.PatientId == request.PatientId && existing.DepartmentId == request.DepartmentId &&
-                string.Equals(existing.VisitTypeCode, request.VisitTypeCode?.Trim(), StringComparison.OrdinalIgnoreCase))
+                string.Equals(existing.VisitTypeCode, visitTypeCode, StringComparison.Ordinal))
             {
                 var existingDepartment = await db.ClinicalDepartments.SingleAsync(x =>
                     x.Id == existing.DepartmentId && x.OrganizationId == organizationId && x.BranchId == branch, ct);
@@ -178,7 +182,7 @@ public static class PatientFlowQueueEndpoints
 
             var token = $"{TokenPrefix(department.DepartmentCode)}-{number:D3}";
             var entry = new PatientFlowQueueEntry(organizationId, branch, department.Id, patient.Id,
-                actor.Value, number, token, request.VisitTypeCode, idempotencyKey);
+                actor.Value, number, token, visitTypeCode, idempotencyKey);
             db.PatientFlowQueueEntries.Add(entry);
             db.PatientFlowQueueEvents.Add(new PatientFlowQueueEvent(organizationId, branch, entry.Id,
                 actor.Value, "CHECKED_IN", null, PatientFlowQueueStatuses.Waiting, null,

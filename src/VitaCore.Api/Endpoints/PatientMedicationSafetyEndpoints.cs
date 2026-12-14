@@ -95,8 +95,12 @@ public static class PatientMedicationSafetyEndpoints
         var rows = await db.PatientAllergyStatements.AsNoTracking().Where(x =>
             x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId)
             .OrderByDescending(x => x.RecordedAtUtc).Take(200).ToListAsync(ct);
-        return Results.Ok(new { items = rows.Select(Map), reconciliationRequired = rows.All(x =>
-            x.VerificationStatusCode != AllergyVerificationStatuses.Verified) });
+        var reviewStatus = await db.PatientAllergyReconciliations.AsNoTracking().Where(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId)
+            .OrderByDescending(x => x.RecordedAtUtc).Select(x => x.StatusCode).FirstOrDefaultAsync(ct);
+        return Results.Ok(new { items = rows.Select(Map), reconciliationStatus = reviewStatus ?? "UNKNOWN",
+            reconciliationRequired = reviewStatus is not (PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies or
+                PatientAllergyReconciliationStatuses.AllergiesRecorded) });
     }
 
     private static async Task<IResult> AddAllergyAsync(Guid organizationId, Guid patientId,

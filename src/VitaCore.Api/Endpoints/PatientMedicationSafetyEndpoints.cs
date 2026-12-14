@@ -12,6 +12,7 @@ public sealed record CreateAllergyStatementRequest(string SubstanceDisplay, stri
     string SourceCode, DateTimeOffset? OnsetAtUtc);
 public sealed record CreateAllergyReconciliationRequest(string SourceCode, string? SourceReference, string? Notes);
 public sealed record ReviewAllergyReconciliationRequest(string DecisionCode);
+public sealed record EnterAllergyInErrorRequest(string Reason);
 public sealed record ReviewMedicationReconciliationRequest(string DecisionCode);
 public sealed record CreateMedicationReconciliationRequest(string StatusCode, string SourceCode,
     string? SourceReference, string? Notes);
@@ -85,7 +86,8 @@ public static class PatientMedicationSafetyEndpoints
         x.Id, x.PatientId, x.SubstanceDisplay, x.SubstanceCodeSystem, x.SubstanceCode,
         x.Reaction, x.SeverityCode, x.ClinicalStatusCode, x.VerificationStatusCode,
         x.SourceCode, x.RecordedByIdentityId, x.VerifiedByIdentityId,
-        x.OnsetAtUtc, x.RecordedAtUtc, x.VerifiedAtUtc
+        x.OnsetAtUtc, x.RecordedAtUtc, x.VerifiedAtUtc,
+        x.EnteredInErrorByIdentityId, x.EnteredInErrorAtUtc, x.EnteredInErrorReason
     };
 
     private static object Map(PatientAllergyReconciliation x) => new
@@ -171,7 +173,7 @@ public static class PatientMedicationSafetyEndpoints
     }
 
     private static async Task<IResult> EnterAllergyInErrorAsync(Guid organizationId, Guid patientId, Guid allergyId,
-        HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+        EnterAllergyInErrorRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
     {
         if (!TryBranch(http, out var branch)) return Results.Forbid();
         var actor = await CurrentIdentityAsync(http, db, ct);
@@ -179,8 +181,9 @@ public static class PatientMedicationSafetyEndpoints
         var row = await db.PatientAllergyStatements.SingleOrDefaultAsync(x => x.Id == allergyId &&
             x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId, ct);
         if (row is null) return Results.NotFound();
-        try { row.MarkEnteredInError(actor.Value); }
+        try { row.MarkEnteredInError(actor.Value, request.Reason); }
         catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = [ex.Message] }); }
         await EnsureAllergyReviewRequiredAsync(organizationId, branch, patientId, actor.Value, row.Id, http, db, ct);
         await AddAuditAsync(http, db, organizationId, actor.Value, "PATIENT_ALLERGY_ENTERED_IN_ERROR",
             "PatientAllergyStatement", row.Id, ct);

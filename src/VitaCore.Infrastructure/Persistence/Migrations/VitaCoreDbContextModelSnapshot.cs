@@ -2755,6 +2755,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.Property<int>("QueueNumber").HasColumnType("integer");
                     b.Property<string>("StatusCode").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
                     b.Property<DateTimeOffset?>("StartedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int>("TotalPausedSeconds").HasColumnType("integer");
                     b.Property<string>("Token").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
                     b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");
@@ -2772,6 +2773,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_patient_flow_queue_entries_status", "\"StatusCode\" IN ('WAITING','CALLED','IN_CONSULTATION','PAUSED','COMPLETED','CANCELLED')");
                             t.HasCheckConstraint("CK_patient_flow_queue_entries_priority", "\"PriorityCode\" IN ('ROUTINE','PRIORITY','URGENT')");
                             t.HasCheckConstraint("CK_patient_flow_queue_entries_number", "\"QueueNumber\" > 0");
+                            t.HasCheckConstraint("CK_patient_flow_queue_entries_paused_seconds", "\"TotalPausedSeconds\" >= 0");
                             t.HasCheckConstraint("CK_patient_flow_queue_entries_version", "\"Version\" > 0");
                         });
                 });

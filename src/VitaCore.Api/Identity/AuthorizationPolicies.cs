@@ -38,7 +38,7 @@ public static class AuthorizationPolicies
             Add(options, InsuranceManage, "INSURANCE.MANAGE");
             Add(options, ClinicalRead, "CLINICAL.READ", "CLINICAL.MANAGE");
             Add(options, ClinicalManage, "CLINICAL.MANAGE");
-            Add(options, OrderRead, "ORDER.READ", "ORDER.CREATE", "ORDER.SUBMIT", "ORDER.DEPARTMENT_ACCEPT", "ORDER.DEPARTMENT_EXECUTE", "ORDER.CANCEL");
+            Add(options, OrderRead, "ORDER.READ");
             Add(options, OrderCreate, "ORDER.CREATE");
             Add(options, OrderSubmit, "ORDER.SUBMIT");
             Add(options, OrderDepartmentAccept, "ORDER.DEPARTMENT_ACCEPT");

@@ -283,6 +283,8 @@ public sealed class PatientAllergyReconciliation : Entity
             throw new InvalidOperationException("A verified active allergy exists. The review must record ALLERGIES_RECORDED.");
         if (decision == PatientAllergyReconciliationStatuses.AllergiesRecorded && !hasVerifiedActiveAllergy)
             throw new InvalidOperationException("At least one verified active allergy statement is required.");
+        if (decision == PatientAllergyReconciliationStatuses.AllergiesRecorded && hasUnverifiedActiveAllergy)
+            throw new InvalidOperationException("All active allergy statements must be verified or entered in error before final review.");
         if (decision is not (PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies or PatientAllergyReconciliationStatuses.AllergiesRecorded))
             throw new ArgumentException("Choose REVIEWED_NO_KNOWN_ALLERGIES or ALLERGIES_RECORDED.");
         StatusCode = decision;

@@ -2740,21 +2740,21 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
                     b.Property<Guid>("BranchId").HasColumnType("uuid");
-                    b.Property<DateTimeOffset>("CalledAtUtc").HasColumnType("timestamp with time zone");
-                    b.Property<DateTimeOffset>("CancelledAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset?>("CalledAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset?>("CancelledAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<DateTimeOffset>("CheckedInAtUtc").HasColumnType("timestamp with time zone");
-                    b.Property<DateTimeOffset>("CompletedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset?>("CompletedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<Guid>("CreatedByIdentityId").HasColumnType("uuid");
                     b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<Guid>("DepartmentId").HasColumnType("uuid");
                     b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
-                    b.Property<DateTimeOffset>("PausedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset?>("PausedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<string>("PriorityCode").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)");
                     b.Property<Guid>("OrganizationId").HasColumnType("uuid");
                     b.Property<Guid>("PatientId").HasColumnType("uuid");
                     b.Property<int>("QueueNumber").HasColumnType("integer");
                     b.Property<string>("StatusCode").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
-                    b.Property<DateTimeOffset>("StartedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset?>("StartedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<string>("Token").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
                     b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");

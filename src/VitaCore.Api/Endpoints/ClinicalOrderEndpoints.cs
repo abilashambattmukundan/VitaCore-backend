@@ -1,0 +1,277 @@
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using VitaCore.Api.Identity;
+using VitaCore.Domain.Auditing;
+using VitaCore.Domain.Clinical;
+using VitaCore.Infrastructure.Persistence;
+
+namespace VitaCore.Api.Endpoints;
+
+public sealed record CreateClinicalOrderRequest(
+    Guid PatientId,
+    Guid EncounterId,
+    string OrderNumber,
+    string CategoryCode,
+    string Display,
+    string PriorityCode,
+    string? CodeSystem,
+    string? OrderCode,
+    string? Indication,
+    string? Instructions,
+    string? DepartmentCode,
+    string? MedicationDoseValue,
+    string? MedicationDoseUnit,
+    string? MedicationRouteCode,
+    string? MedicationFrequencyCode,
+    string? MedicationDuration,
+    decimal? MedicationQuantity,
+    string? MedicationQuantityUnit);
+
+public sealed record ClinicalOrderResponse(
+    Guid Id, Guid PatientId, Guid EncounterId, string OrderNumber, string CategoryCode,
+    string Display, string PriorityCode, string? CodeSystem, string? OrderCode, string? Indication,
+    string? Instructions, string? DepartmentCode, string StatusCode, string SafetyAssessmentStatusCode,
+    string? SafetyAssessmentReference, string? ResultReference, Guid RequestedByIdentityId,
+    Guid? AssignedToIdentityId, Guid? AcceptedByIdentityId, Guid? CompletedByIdentityId,
+    Guid? AuthorizedByIdentityId, DateTimeOffset CreatedAtUtc, DateTimeOffset? SubmittedAtUtc,
+    DateTimeOffset? AcceptedAtUtc, DateTimeOffset? StartedAtUtc, DateTimeOffset? CompletedAtUtc,
+    DateTimeOffset? CancelledAtUtc, DateTimeOffset? RejectedAtUtc, DateTimeOffset? AuthorizedAtUtc,
+    int Version);
+
+public sealed record ClinicalOrderStatusEventResponse(
+    Guid Id, string FromStatusCode, string ToStatusCode, string ActionCode,
+    string? Reason, int OrderVersion, Guid ActorIdentityId, DateTimeOffset OccurredAtUtc);
+
+public sealed record ClinicalOrderTransitionRequest(string? Reason, string? ResultReference);
+public sealed record AssignClinicalOrderRequest(string DepartmentCode, Guid? AssignedToIdentityId);
+
+public static class ClinicalOrderEndpoints
+{
+    public static IEndpointRouteBuilder MapClinicalOrderEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var group = endpoints.MapGroup("/api/v1/organizations/{organizationId:guid}/orders")
+            .WithTags("Clinical orders").RequireAuthorization();
+        group.MapGet("", ListAsync).RequireAuthorization(AuthorizationPolicies.OrderRead);
+        group.MapPost("", CreateAsync).RequireAuthorization(AuthorizationPolicies.OrderCreate);
+        group.MapGet("/{orderId:guid}", GetAsync).RequireAuthorization(AuthorizationPolicies.OrderRead);
+        group.MapPost("/{orderId:guid}/submit", SubmitAsync).RequireAuthorization(AuthorizationPolicies.OrderSubmit);
+        group.MapPost("/{orderId:guid}/assign", AssignAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentAccept);
+        group.MapPost("/{orderId:guid}/accept", AcceptAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentAccept);
+        group.MapPost("/{orderId:guid}/start", StartAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentExecute);
+        group.MapPost("/{orderId:guid}/complete", CompleteAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentExecute);
+        group.MapPost("/{orderId:guid}/reject", RejectAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentAccept);
+        group.MapPost("/{orderId:guid}/cancel", CancelAsync).RequireAuthorization(AuthorizationPolicies.OrderCancel);
+        group.MapPost("/{orderId:guid}/medication-safety-assessments", MedicationSafetyUnavailableAsync)
+            .RequireAuthorization(AuthorizationPolicies.MedicationSafetyReview);
+        group.MapPost("/{orderId:guid}/authorize-medication", AuthorizeMedicationAsync)
+            .RequireAuthorization(AuthorizationPolicies.MedicationAuthorize);
+        return endpoints;
+    }
+
+    private static bool TryBranch(HttpContext http, out Guid branchId) =>
+        Guid.TryParse(http.Request.Headers["X-Branch-Id"].FirstOrDefault(), out branchId);
+
+    private static async Task<Guid?> CurrentIdentityAsync(HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        var tenant = http.User.FindFirstValue("tid");
+        var subject = http.User.FindFirstValue("oid");
+        if (string.IsNullOrWhiteSpace(tenant) || string.IsNullOrWhiteSpace(subject)) return null;
+        return await db.ExternalIdentities.Where(x => x.IssuerTenantId == tenant && x.SubjectObjectId == subject && x.IsActive)
+            .Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
+    }
+
+    private static async Task<ClinicalOrder?> FindOrderAsync(Guid organizationId, Guid orderId,
+        Guid branchId, VitaCoreDbContext db, CancellationToken ct) =>
+        await db.ClinicalOrders.SingleOrDefaultAsync(x => x.Id == orderId &&
+            x.OrganizationId == organizationId && x.BranchId == branchId, ct);
+
+    private static ClinicalOrderResponse Map(ClinicalOrder x) =>
+        new(x.Id, x.PatientId, x.EncounterId, x.OrderNumber, x.CategoryCode, x.Display, x.PriorityCode,
+            x.CodeSystem, x.OrderCode, x.Indication, x.Instructions, x.DepartmentCode, x.StatusCode,
+            x.SafetyAssessmentStatusCode, x.SafetyAssessmentReference, x.ResultReference,
+            x.RequestedByIdentityId, x.AssignedToIdentityId, x.AcceptedByIdentityId, x.CompletedByIdentityId,
+            x.AuthorizedByIdentityId, x.CreatedAtUtc, x.SubmittedAtUtc, x.AcceptedAtUtc, x.StartedAtUtc,
+            x.CompletedAtUtc, x.CancelledAtUtc, x.RejectedAtUtc, x.AuthorizedAtUtc, x.Version);
+
+    private static async Task AddAuditAsync(HttpContext http, VitaCoreDbContext db, Guid organizationId,
+        string action, ClinicalOrder order, Guid actorId, string? reason, CancellationToken ct)
+    {
+        db.AuditEvents.Add(new AuditEvent(actorId, organizationId, action, "ClinicalOrder",
+            order.Id.ToString(), "SUCCESS", http.TraceIdentifier));
+        db.ClinicalOrderStatusEvents.Add(new ClinicalOrderStatusEvent(organizationId, order.Id,
+            actorId, order.StatusCode, order.StatusCode, action, reason, order.Version));
+        await Task.CompletedTask;
+    }
+
+    private static async Task<IResult> ListAsync(Guid organizationId, HttpContext http, VitaCoreDbContext db,
+        Guid? patientId, Guid? encounterId, string? category, string? status, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var query = db.ClinicalOrders.AsNoTracking().Where(x => x.OrganizationId == organizationId && x.BranchId == branch);
+        if (patientId.HasValue) query = query.Where(x => x.PatientId == patientId.Value);
+        if (encounterId.HasValue) query = query.Where(x => x.EncounterId == encounterId.Value);
+        if (!string.IsNullOrWhiteSpace(category)) query = query.Where(x => x.CategoryCode == category.Trim().ToUpperInvariant());
+        if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.StatusCode == status.Trim().ToUpperInvariant());
+        var rows = await query.OrderByDescending(x => x.CreatedAtUtc).Take(100).ToListAsync(ct);
+        return Results.Ok(rows.Select(Map));
+    }
+
+    private static async Task<IResult> CreateAsync(Guid organizationId, CreateClinicalOrderRequest request,
+        HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        var idempotencyKey = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(idempotencyKey)) return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED", message = "Idempotency-Key header is required." });
+        var existing = await db.ClinicalOrders.SingleOrDefaultAsync(x => x.OrganizationId == organizationId &&
+            x.BranchId == branch && x.RequestedByIdentityId == actor.Value && x.IdempotencyKey == idempotencyKey, ct);
+        if (existing is not null)
+        {
+            if (existing.PatientId != request.PatientId || existing.EncounterId != request.EncounterId ||
+                existing.CategoryCode != request.CategoryCode || existing.Display != request.Display.Trim())
+                return Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED", message = "This idempotency key was already used for a different order." });
+            return Results.Ok(Map(existing));
+        }
+        var encounter = await db.ClinicalEncounters.SingleOrDefaultAsync(x => x.Id == request.EncounterId &&
+            x.OrganizationId == organizationId && x.BranchId == branch, ct);
+        if (encounter is null || encounter.PatientId != request.PatientId) return Results.NotFound();
+        if (encounter.StatusCode != ClinicalEncounterStatuses.InProgress)
+            return Results.Conflict(new { code = "ENCOUNTER_CLOSED", message = "Orders can only be created for an in-progress encounter." });
+        if (!await db.Patients.AnyAsync(x => x.Id == request.PatientId && x.OrganizationId == organizationId &&
+            x.BranchId == branch && x.IsActive, ct)) return Results.NotFound();
+        ClinicalOrder order;
+        try
+        {
+            order = new ClinicalOrder(organizationId, branch, request.PatientId, request.EncounterId,
+                actor.Value, request.OrderNumber, request.CategoryCode, request.Display, request.PriorityCode,
+                request.CodeSystem, request.OrderCode, request.Indication, request.Instructions, idempotencyKey,
+                request.DepartmentCode, request.MedicationDoseValue, request.MedicationDoseUnit,
+                request.MedicationRouteCode, request.MedicationFrequencyCode, request.MedicationDuration,
+                request.MedicationQuantity, request.MedicationQuantityUnit);
+        }
+        catch (ArgumentException ex)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["order"] = [ex.Message] });
+        }
+        db.ClinicalOrders.Add(order);
+        db.ClinicalOrderStatusEvents.Add(new ClinicalOrderStatusEvent(organizationId, order.Id,
+            actor.Value, "NONE", ClinicalOrderStatuses.Draft, "ORDER_CREATED", null, order.Version));
+        db.AuditEvents.Add(new AuditEvent(actor.Value, organizationId, "CLINICAL_ORDER_CREATED",
+            "ClinicalOrder", order.Id.ToString(), "SUCCESS", http.TraceIdentifier));
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) { return Results.Conflict(new { code = "ORDER_CONFLICT", message = "Order number or idempotency key already exists." }); }
+        return Results.Created($"/api/v1/organizations/{organizationId}/orders/{order.Id}", Map(order));
+    }
+
+    private static async Task<IResult> GetAsync(Guid organizationId, Guid orderId, HttpContext http,
+        VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var order = await FindOrderAsync(organizationId, orderId, branch, db, ct);
+        if (order is null) return Results.NotFound();
+        var events = await db.ClinicalOrderStatusEvents.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && x.OrderId == orderId)
+            .OrderBy(x => x.OccurredAtUtc).ToListAsync(ct);
+        return Results.Ok(new { order = Map(order), history = events.Select(x =>
+            new ClinicalOrderStatusEventResponse(x.Id, x.FromStatusCode, x.ToStatusCode, x.ActionCode,
+                x.Reason, x.OrderVersion, x.ActorIdentityId, x.OccurredAtUtc)) });
+    }
+
+    private static async Task<IResult> SubmitAsync(Guid organizationId, Guid orderId, HttpContext http,
+        VitaCoreDbContext db, CancellationToken ct) =>
+        await TransitionAsync(organizationId, orderId, http, db, "ORDER_SUBMITTED",
+            (order, actor) => order.Submit(), ct);
+
+    private static async Task<IResult> AssignAsync(Guid organizationId, Guid orderId,
+        AssignClinicalOrderRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var order = await FindOrderAsync(organizationId, orderId, branch, db, ct);
+        if (order is null) return Results.NotFound();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        if (order.StatusCode is ClinicalOrderStatuses.Completed or ClinicalOrderStatuses.Cancelled or ClinicalOrderStatuses.Rejected)
+            return Results.Conflict(new { code = "ORDER_TERMINAL", message = "A terminal order cannot be reassigned." });
+        try { order.Assign(request.DepartmentCode, request.AssignedToIdentityId); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["departmentCode"] = [ex.Message] }); }
+        db.AuditEvents.Add(new AuditEvent(actor.Value, organizationId, "CLINICAL_ORDER_ASSIGNED", "ClinicalOrder",
+            order.Id.ToString(), "SUCCESS", http.TraceIdentifier));
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { code = "ORDER_VERSION_CONFLICT", message = "Order changed concurrently. Refresh before retrying." }); }
+        return Results.Ok(Map(order));
+    }
+
+    private static async Task<IResult> AcceptAsync(Guid organizationId, Guid orderId, HttpContext http,
+        VitaCoreDbContext db, CancellationToken ct) =>
+        await TransitionAsync(organizationId, orderId, http, db, "ORDER_ACCEPTED",
+            (order, actor) => order.Accept(actor), ct);
+
+    private static async Task<IResult> StartAsync(Guid organizationId, Guid orderId, HttpContext http,
+        VitaCoreDbContext db, CancellationToken ct) =>
+        await TransitionAsync(organizationId, orderId, http, db, "ORDER_STARTED",
+            (order, actor) => order.Start(), ct);
+
+    private static async Task<IResult> CompleteAsync(Guid organizationId, Guid orderId,
+        ClinicalOrderTransitionRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct) =>
+        await TransitionAsync(organizationId, orderId, http, db, "ORDER_COMPLETED",
+            (order, actor) => order.Complete(actor, request.ResultReference), ct, request.Reason);
+
+    private static async Task<IResult> RejectAsync(Guid organizationId, Guid orderId,
+        ClinicalOrderTransitionRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct) =>
+        await TransitionAsync(organizationId, orderId, http, db, "ORDER_REJECTED",
+            (order, actor) => order.Reject(actor, request.Reason ?? string.Empty), ct, request.Reason);
+
+    private static async Task<IResult> CancelAsync(Guid organizationId, Guid orderId,
+        ClinicalOrderTransitionRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct) =>
+        await TransitionAsync(organizationId, orderId, http, db, "ORDER_CANCELLED",
+            (order, actor) => order.Cancel(actor, request.Reason ?? string.Empty), ct, request.Reason);
+
+    private static async Task<IResult> TransitionAsync(Guid organizationId, Guid orderId,
+        HttpContext http, VitaCoreDbContext db, string action,
+        Action<ClinicalOrder, Guid> transition, CancellationToken ct, string? reason = null)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var order = await FindOrderAsync(organizationId, orderId, branch, db, ct);
+        if (order is null) return Results.NotFound();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        var from = order.StatusCode;
+        try { transition(order, actor.Value); }
+        catch (InvalidOperationException ex) { return Results.Conflict(new { code = "INVALID_ORDER_TRANSITION", message = ex.Message }); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["transition"] = [ex.Message] }); }
+        db.ClinicalOrderStatusEvents.Add(new ClinicalOrderStatusEvent(organizationId, order.Id, actor.Value,
+            from, order.StatusCode, action, reason, order.Version));
+        db.AuditEvents.Add(new AuditEvent(actor.Value, organizationId, action, "ClinicalOrder",
+            order.Id.ToString(), "SUCCESS", http.TraceIdentifier));
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { code = "ORDER_VERSION_CONFLICT", message = "Order changed concurrently. Refresh before retrying." }); }
+        return Results.Ok(Map(order));
+    }
+
+    private static async Task<IResult> MedicationSafetyUnavailableAsync(Guid organizationId, Guid orderId,
+        HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var order = await FindOrderAsync(organizationId, orderId, branch, db, ct);
+        if (order is null) return Results.NotFound();
+        if (order.CategoryCode != ClinicalOrderCategories.Medication) return Results.Conflict(new { code = "NOT_MEDICATION_ORDER" });
+        return Results.Problem(statusCode: 503, title: "Medication safety review is unavailable.",
+            detail: "No governed medication terminology and safety service is connected. The order remains a draft and cannot be submitted or authorized.",
+            extensions: new Dictionary<string, object?> { ["code"] = "SAFETY_REVIEW_UNAVAILABLE" });
+    }
+
+    private static async Task<IResult> AuthorizeMedicationAsync(Guid organizationId, Guid orderId,
+        HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var order = await FindOrderAsync(organizationId, orderId, branch, db, ct);
+        if (order is null) return Results.NotFound();
+        if (order.CategoryCode != ClinicalOrderCategories.Medication) return Results.Conflict(new { code = "NOT_MEDICATION_ORDER" });
+        return Results.Conflict(new
+        {
+            code = "MEDICATION_AUTHORIZATION_BLOCKED",
+            message = "Medication authorization is blocked until patient allergy and medication reconciliation, prescriber privilege verification, and a governed medication safety assessment are implemented and available."
+        });
+    }
+}

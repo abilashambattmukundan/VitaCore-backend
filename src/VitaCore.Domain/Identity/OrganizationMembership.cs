@@ -9,5 +9,6 @@ public sealed class OrganizationMembership : Entity
     public Guid RoleId { get; private set; }
     public bool IsActive { get; private set; } = true;
     public void Deactivate() { IsActive=false; MarkUpdated(); }
+    public void Activate() { IsActive=true; MarkUpdated(); }
     public void ChangeRole(Guid roleId) { if(roleId==Guid.Empty) throw new ArgumentException("Role required.",nameof(roleId)); RoleId=roleId; MarkUpdated(); }
 }

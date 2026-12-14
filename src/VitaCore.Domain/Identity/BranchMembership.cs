@@ -8,4 +8,5 @@ public sealed class BranchMembership : Entity
     public Guid BranchId { get; private set; }
     public bool IsActive { get; private set; } = true;
     public void Revoke() { IsActive=false; MarkUpdated(); }
+    public void Grant() { IsActive=true; MarkUpdated(); }
 }

@@ -1,0 +1,64 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using VitaCore.Domain.Auditing;
+using VitaCore.Domain.Identity;
+using VitaCore.Domain.Organizations;
+using VitaCore.Infrastructure.Persistence;
+namespace VitaCore.Api.Endpoints;
+public sealed record TenantBootstrapRequest(string OrganizationName,string OrganizationSlug,string BranchName,string BranchCode);
+public static class PlatformBootstrapEndpoints
+{
+    private static readonly (string Code,string Description)[] Permissions =
+    [
+        ("IDENTITY.USER_READ","Read organization users and memberships."),
+        ("IDENTITY.USER_MANAGE","Create users, manage roles, activate memberships and grant branch access."),
+        ("ORGANIZATION.READ","Read organization configuration."),
+        ("ORGANIZATION.MANAGE","Manage organization configuration."),
+        ("PATIENT.READ","Read patient records."),
+        ("PATIENT.MANAGE","Manage patient records."),
+        ("CLINICAL.READ","Read clinical records."),
+        ("CLINICAL.MANAGE","Manage clinical workflows.")
+    ];
+    public static IEndpointRouteBuilder MapPlatformBootstrapEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost("/api/v1/platform/bootstrap", BootstrapAsync)
+            .WithTags("Platform provisioning").RequireAuthorization()
+            .WithName("BootstrapFirstVitaCoreTenant");
+        return endpoints;
+    }
+    private static async Task<IResult> BootstrapAsync(TenantBootstrapRequest request,HttpContext http,VitaCoreDbContext db,IConfiguration configuration,CancellationToken ct)
+    {
+        if(!configuration.GetValue<bool>("Bootstrap:Enabled")) return Results.NotFound();
+        var configuredKey=configuration["Bootstrap:OneTimeKey"];
+        var suppliedKey=http.Request.Headers["X-VitaCore-Bootstrap-Key"].FirstOrDefault();
+        if(string.IsNullOrWhiteSpace(configuredKey)||configuredKey.Length<32||!FixedTimeEquals(configuredKey,suppliedKey)) return Results.Unauthorized();
+        var tenantId=http.User.FindFirstValue("tid"); var subjectId=http.User.FindFirstValue("oid");
+        if(string.IsNullOrWhiteSpace(tenantId)||string.IsNullOrWhiteSpace(subjectId)) return Results.Forbid();
+        if(string.IsNullOrWhiteSpace(request.OrganizationName)||string.IsNullOrWhiteSpace(request.OrganizationSlug)||string.IsNullOrWhiteSpace(request.BranchName)||string.IsNullOrWhiteSpace(request.BranchCode)) return Results.ValidationProblem(new Dictionary<string,string[]>{{"request",["Organization and initial branch details are required."]}});
+        await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
+        if(await db.Organizations.AnyAsync(ct)) return Results.Conflict(new{message="Initial provisioning has already been completed."});
+        var organization=new Organization(request.OrganizationName,request.OrganizationSlug);
+        var branch=new Branch(organization.Id,request.BranchName,request.BranchCode);
+        var identity=new ExternalIdentity(tenantId,subjectId,http.User.FindFirstValue("name"),http.User.FindFirstValue("preferred_username")??http.User.FindFirstValue("email"));
+        var role=new Role(organization.Id,"ORGANIZATION_ADMIN","Organization Administrator");
+        var permissionEntities=Permissions.Select(x=>new Permission(x.Code,x.Description)).ToArray();
+        var membership=new OrganizationMembership(identity.Id,organization.Id,role.Id);
+        var branchMembership=new BranchMembership(membership.Id,branch.Id);
+        db.Organizations.Add(organization); db.Branches.Add(branch); db.ExternalIdentities.Add(identity); db.Roles.Add(role);
+        db.Permissions.AddRange(permissionEntities);
+        db.RolePermissions.AddRange(permissionEntities.Select(x=>new RolePermission(role.Id,x.Id)));
+        db.OrganizationMemberships.Add(membership); db.BranchMemberships.Add(branchMembership);
+        db.AuditEvents.Add(new AuditEvent(identity.Id,organization.Id,"TENANT_BOOTSTRAPPED","Organization",organization.Id.ToString(),"SUCCESS",http.TraceIdentifier));
+        await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
+        return Results.Created("/api/v1/identity/me",new{organizationId=organization.Id,branchId=branch.Id,role="ORGANIZATION_ADMIN",message="Initial tenant and administrator provisioned. Disable Bootstrap:Enabled and remove the one-time key immediately."});
+    }
+    private static bool FixedTimeEquals(string expected,string? supplied)
+    {
+        if(string.IsNullOrEmpty(supplied)) return false;
+        var expectedHash=SHA256.HashData(Encoding.UTF8.GetBytes(expected));
+        var suppliedHash=SHA256.HashData(Encoding.UTF8.GetBytes(supplied));
+        return CryptographicOperations.FixedTimeEquals(expectedHash,suppliedHash);
+    }
+}

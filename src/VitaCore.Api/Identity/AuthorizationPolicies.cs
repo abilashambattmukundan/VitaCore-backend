@@ -1,0 +1,26 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using VitaCore.Application.Identity;
+namespace VitaCore.Api.Identity;
+public static class AuthorizationPolicies
+{
+    public const string UserRead = "identity.user.read";
+    public const string UserManage = "identity.user.manage";
+    public static void AddVitaCorePolicies(this IServiceCollection services)
+    {
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(UserRead, policy => policy.RequireAuthenticatedUser().RequireAssertion(context => HasPermission(context, "IDENTITY.USER_READ") || HasPermission(context, "IDENTITY.USER_MANAGE")));
+            options.AddPolicy(UserManage, policy => policy.RequireAuthenticatedUser().RequireAssertion(context => HasPermission(context, "IDENTITY.USER_MANAGE")));
+        });
+    }
+    private static bool HasPermission(AuthorizationHandlerContext context,string permission)
+    {
+        if(context.Resource is not HttpContext http) return false;
+        if(http.Items[typeof(AccessSnapshot).FullName!] is not AccessSnapshot access) return false;
+        var selected=http.Request.Headers["X-Organization-Id"].FirstOrDefault();
+        if(!Guid.TryParse(selected,out var organizationId)) return false;
+        return access.Organizations.Any(x=>x.OrganizationId==organizationId&&x.Permissions.Contains(permission,StringComparer.Ordinal));
+    }
+}

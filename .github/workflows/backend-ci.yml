@@ -37,10 +37,17 @@ jobs:
         run: dotnet restore VitaCore.sln
       - name: Build
         run: dotnet build VitaCore.sln --configuration Release --no-restore
-      - name: Test (domain and PostgreSQL API integration)
-        run: dotnet test VitaCore.sln --configuration Release --no-build --logger "trx;LogFileName=vitacore-tests.trx"
       - name: Install EF Core CLI
         run: dotnet tool install --global dotnet-ef --version 10.0.16
+      - name: Generate temporary EF model-diff probe
+        run: |
+          dotnet ef migrations add PatientModelAlignmentProbe --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj --output-dir Persistence/Migrations/Probe
+          echo "=== GENERATED MODEL DIFF ==="
+          cat src/VitaCore.Infrastructure/Persistence/Migrations/Probe/*PatientModelAlignmentProbe.cs
+          echo "=== SNAPSHOT DIFF ==="
+          git diff -- src/VitaCore.Infrastructure/Persistence/Migrations/VitaCoreDbContextModelSnapshot.cs
+      - name: Test (domain and PostgreSQL API integration)
+        run: dotnet test VitaCore.sln --configuration Release --no-build --logger "trx;LogFileName=vitacore-tests.trx"
       - name: Validate migration discovery
         run: dotnet ef migrations list --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj
       - name: Validate idempotent migration script

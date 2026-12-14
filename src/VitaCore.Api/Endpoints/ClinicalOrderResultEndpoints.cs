@@ -104,7 +104,7 @@ public static class ClinicalOrderResultEndpoints
         {
             var finalExists = await db.ClinicalOrderResults.AnyAsync(x => x.OrderId == orderId &&
                 x.OrganizationId == organizationId && x.BranchId == branch &&
-                ClinicalOrderResultStatuses.IsFinal(x.StatusCode) &&
+                (x.StatusCode == ClinicalOrderResultStatuses.Final || x.StatusCode == ClinicalOrderResultStatuses.Amended) &&
                 !db.ClinicalOrderResults.Any(next => next.SupersedesResultId == x.Id), ct);
             if (finalExists) return Results.Conflict(new { message = "A current final result already exists. Use the amendment workflow." });
         }

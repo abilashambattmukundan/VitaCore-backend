@@ -293,4 +293,148 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         return request;
     }
 
+
+    [Fact]
+    public async Task Patient_registration_is_branch_scoped_and_duplicate_mrn_is_rejected()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+        }
+
+        using var create = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId,
+            new
+            {
+                medicalRecordNumber = "MRN-1001",
+                givenName = "Asha",
+                familyName = "Menon",
+                dateOfBirth = new DateOnly(1990, 4, 12),
+                preferredName = "Ash",
+                phone = "+910000000000",
+                email = "asha@example.invalid"
+            });
+        var created = await _client.SendAsync(create);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using var duplicate = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId,
+            new
+            {
+                medicalRecordNumber = "mrn-1001",
+                givenName = "Another",
+                familyName = "Patient",
+                dateOfBirth = new DateOnly(1985, 1, 1),
+                preferredName = (string?)null,
+                phone = (string?)null,
+                email = (string?)null
+            });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(duplicate)).StatusCode);
+
+        using var list = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId);
+        var response = await _client.SendAsync(list);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var patients = await response.Content.ReadFromJsonAsync<PatientSummaryResponse[]>();
+        Assert.NotNull(patients);
+        Assert.Single(patients);
+        Assert.Equal("MRN-1001", patients[0].MedicalRecordNumber);
+    }
+
+    [Fact]
+    public async Task Patient_consent_can_be_granted_listed_and_revoked_with_audit_trail()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+        }
+
+        using var createPatient = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId,
+            new
+            {
+                medicalRecordNumber = "MRN-CONSENT-1",
+                givenName = "Ravi",
+                familyName = "Nair",
+                dateOfBirth = new DateOnly(1988, 8, 8),
+                preferredName = (string?)null,
+                phone = (string?)null,
+                email = (string?)null
+            });
+        var patientResponse = await _client.SendAsync(createPatient);
+        Assert.Equal(HttpStatusCode.Created, patientResponse.StatusCode);
+        var patient = await patientResponse.Content.ReadFromJsonAsync<PatientSummaryResponse>();
+        Assert.NotNull(patient);
+
+        using var grant = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients/{patient.Id}/consents",
+            organizationId, branchId,
+            new
+            {
+                scopeCode = "CLINICAL_RECORD",
+                purposeCode = "DIRECT_CARE",
+                expiresAtUtc = (DateTimeOffset?)null,
+                evidenceReference = "CONSENT-EVIDENCE-001"
+            });
+        var grantResponse = await _client.SendAsync(grant);
+        Assert.Equal(HttpStatusCode.Created, grantResponse.StatusCode);
+        var consent = await grantResponse.Content.ReadFromJsonAsync<PatientConsentResponse>();
+        Assert.NotNull(consent);
+        Assert.Null(consent.RevokedAtUtc);
+
+        using var list = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/patients/{patient.Id}/consents",
+            organizationId, branchId);
+        var consentList = await (await _client.SendAsync(list))
+            .Content.ReadFromJsonAsync<PatientConsentResponse[]>();
+        Assert.NotNull(consentList);
+        Assert.Single(consentList);
+
+        using var revoke = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients/{patient.Id}/consents/{consent.Id}/revoke",
+            organizationId, branchId);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.SendAsync(revoke)).StatusCode);
+
+        await using var verificationScope = _factory.Services.CreateAsyncScope();
+        var verificationDb = verificationScope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+        var storedConsent = await verificationDb.PatientConsents.SingleAsync(x => x.Id == consent.Id);
+        Assert.NotNull(storedConsent.RevokedAtUtc);
+        Assert.False(storedConsent.IsEffective(DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public async Task Patient_endpoints_require_an_explicit_branch_context()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/patients");
+        request.Headers.Add("X-Organization-Id", organizationId.ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.SendAsync(request)).StatusCode);
+    }
+
+    private static HttpRequestMessage CreatePatientRequest(
+        HttpMethod method, string path, Guid organizationId, Guid branchId, object? body = null)
+    {
+        var request = CreateOrganizationRequest(method, path, organizationId, body);
+        request.Headers.Add("X-Branch-Id", branchId.ToString());
+        return request;
+    }
+
 }

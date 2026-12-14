@@ -53,5 +53,6 @@ if(app.Environment.IsDevelopment())app.MapOpenApi();
 app.MapGet("/health/live",()=>Results.Ok(new{status="Healthy"})).AllowAnonymous();
 app.MapGet("/health/ready",async(VitaCoreDbContext db,CancellationToken ct)=>await db.Database.CanConnectAsync(ct)?Results.Ok(new{status="Ready"}):Results.Problem(statusCode:503,title:"Database unavailable.")).AllowAnonymous();
 app.MapIdentityEndpoints(); app.MapPlatformBootstrapEndpoints(); app.MapOrganizationUserEndpoints(); app.MapPlatformAdministrationEndpoints(); app.MapPatientEndpoints(); app.MapPatientFamilyEndpoints(); app.MapClinicalEndpoints(); app.MapClinicalOrderEndpoints();
-app.MapAdmissionEndpoints(); app.MapPatientMedicationSafetyEndpoints(); app.MapClinicalDepartmentEndpoints(); app.MapClinicalOrderResultEndpoints(); app.Run();
+app.MapAdmissionEndpoints();
+app.MapPatientFlowQueueEndpoints(); app.MapPatientMedicationSafetyEndpoints(); app.MapClinicalDepartmentEndpoints(); app.MapClinicalOrderResultEndpoints(); app.Run();
 public partial class Program { }

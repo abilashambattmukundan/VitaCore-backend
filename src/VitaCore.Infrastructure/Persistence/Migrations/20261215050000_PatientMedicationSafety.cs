@@ -73,7 +73,7 @@ public sealed class PatientMedicationSafety : Migration
                 CONSTRAINT "FK_patient_medication_reconciliations_branches" FOREIGN KEY ("BranchId") REFERENCES "vitacore"."branches" ("Id") ON DELETE RESTRICT,
                 CONSTRAINT "FK_patient_medication_reconciliations_recorders" FOREIGN KEY ("RecordedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
                 CONSTRAINT "FK_patient_medication_reconciliations_reviewers" FOREIGN KEY ("ReviewedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
-                CONSTRAINT "CK_patient_medication_reconciliation_status" CHECK ("StatusCode" IN ('UNKNOWN','RECONCILIATION_REQUIRED','REVIEWED')),
+                CONSTRAINT "CK_patient_medication_reconciliation_status" CHECK ("StatusCode" IN ('UNKNOWN','RECONCILIATION_REQUIRED','REVIEWED_NO_CURRENT_MEDICATION','MEDICATIONS_RECORDED')),
                 CONSTRAINT "CK_patient_medication_reconciliation_version" CHECK ("Version" > 0)
             );
             CREATE INDEX "IX_patient_medication_reconciliations_OrganizationId_BranchId_PatientId_ReconciledAtUtc"

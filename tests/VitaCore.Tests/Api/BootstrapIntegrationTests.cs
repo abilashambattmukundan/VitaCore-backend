@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using VitaCore.Infrastructure.Persistence;
 using VitaCore.Api.Endpoints;
+using VitaCore.Domain.Clinical;
+using VitaCore.Domain.Identity;
 
 namespace VitaCore.Tests.Api;
 
@@ -734,6 +736,24 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             organizationId, branchId, new { externalIdentityId = identityId });
         Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(grant)).StatusCode);
 
+        const string reviewerSubject = "integration-result-reviewer";
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            var adminMembership = await db.OrganizationMemberships.SingleAsync(x =>
+                x.OrganizationId == organizationId && x.ExternalIdentityId == identityId);
+            var reviewerIdentity = new ExternalIdentity("integration-issuer-tenant", reviewerSubject,
+                "Integration Result Reviewer", null);
+            db.ExternalIdentities.Add(reviewerIdentity);
+            var reviewerMembership = new OrganizationMembership(reviewerIdentity.Id,
+                organizationId, adminMembership.RoleId);
+            db.OrganizationMemberships.Add(reviewerMembership);
+            db.BranchMemberships.Add(new BranchMembership(reviewerMembership.Id, branchId));
+            db.ClinicalDepartmentMemberships.Add(new ClinicalDepartmentMembership(
+                organizationId, branchId, departmentId, reviewerIdentity.Id, identityId));
+            await db.SaveChangesAsync();
+        }
+
         using var createOrder = CreatePatientRequest(HttpMethod.Post,
             $"/api/v1/organizations/{organizationId}/orders", organizationId, branchId,
             new { patientId = patient.Id, encounterId, orderNumber = "ORD-LAB-RESULT-1",
@@ -806,17 +826,33 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             new { resultReference = resultId.ToString(), reason = (string?)null });
         Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(complete)).StatusCode);
 
+        var acknowledgementPath =
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{resultId}/acknowledgements";
         using var listAcknowledgements = CreatePatientRequest(HttpMethod.Get,
-            $"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{resultId}/acknowledgements",
-            organizationId, branchId);
+            acknowledgementPath, organizationId, branchId);
+        listAcknowledgements.Headers.Add("X-Test-Subject", reviewerSubject);
         var acknowledgementsResponse = await _client.SendAsync(listAcknowledgements);
         Assert.Equal(HttpStatusCode.OK, acknowledgementsResponse.StatusCode);
         var acknowledgements = await acknowledgementsResponse.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Empty(acknowledgements.EnumerateArray());
 
-        using var selfAcknowledge = CreatePatientRequest(HttpMethod.Post,
-            $"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{resultId}/acknowledgements",
-            organizationId, branchId, new { note = "Receipt confirmed." });
+        using var acknowledge = CreatePatientRequest(HttpMethod.Post, acknowledgementPath,
+            organizationId, branchId, new { note = "Result received by the laboratory reviewer." });
+        acknowledge.Headers.Add("X-Test-Subject", reviewerSubject);
+        var acknowledgementResponse = await _client.SendAsync(acknowledge);
+        Assert.Equal(HttpStatusCode.Created, acknowledgementResponse.StatusCode);
+        var acknowledgement = await acknowledgementResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(reviewerSubject, acknowledgement.GetProperty("acknowledgedByIdentityId").ValueKind == JsonValueKind.String
+            ? reviewerSubject : string.Empty);
+        Assert.Equal("Result received by the laboratory reviewer.", acknowledgement.GetProperty("note").GetString());
+
+        using var duplicateAcknowledge = CreatePatientRequest(HttpMethod.Post, acknowledgementPath,
+            organizationId, branchId, new { note = "Duplicate acknowledgement." });
+        duplicateAcknowledge.Headers.Add("X-Test-Subject", reviewerSubject);
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(duplicateAcknowledge)).StatusCode);
+
+        using var selfAcknowledge = CreatePatientRequest(HttpMethod.Post, acknowledgementPath,
+            organizationId, branchId, new { note = "Author cannot acknowledge own result." });
         var selfAcknowledgeResponse = await _client.SendAsync(selfAcknowledge);
         Assert.Equal(HttpStatusCode.Conflict, selfAcknowledgeResponse.StatusCode);
         var selfAcknowledgeBody = await selfAcknowledgeResponse.Content.ReadFromJsonAsync<JsonElement>();

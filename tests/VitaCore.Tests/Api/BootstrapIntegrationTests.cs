@@ -26,6 +26,11 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         await db.Database.MigrateAsync();
         await db.Database.ExecuteSqlRawAsync("""
             TRUNCATE TABLE
+              vitacore.clinical_medication_plans,
+              vitacore.clinical_diagnoses,
+              vitacore.clinical_notes,
+              vitacore.clinical_observations,
+              vitacore.clinical_encounters,
               vitacore.audit_events,
               vitacore.branch_memberships,
               vitacore.organization_memberships,
@@ -649,5 +654,112 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         request.Headers.Add("X-Branch-Id", branchId.ToString());
         return request;
     }
+
+    [Fact]
+    public async Task Clinical_encounter_records_are_branch_scoped_audited_and_immutable_after_signing()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+        }
+
+        using var patientRequest = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/patients", organizationId, branchId,
+            new { medicalRecordNumber = "CLINICAL-001", givenName = "Asha", familyName = "Test",
+                dateOfBirth = new DateOnly(1990, 1, 1), preferredName = (string?)null,
+                phone = (string?)null, email = (string?)null });
+        var patientResponse = await _client.SendAsync(patientRequest);
+        Assert.Equal(HttpStatusCode.Created, patientResponse.StatusCode);
+        var patient = await patientResponse.Content.ReadFromJsonAsync<PatientSummaryResponse>();
+        Assert.NotNull(patient);
+
+        using var create = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/clinical/encounters", organizationId, branchId,
+            new { patientId = patient.Id, encounterNumber = "ENC-CLIN-001", encounterType = "OUTPATIENT",
+                reason = "Routine review", occurredAtUtc = (DateTimeOffset?)null });
+        var created = await _client.SendAsync(create);
+        Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        var encounter = await created.Content.ReadFromJsonAsync<ClinicalEncounterResponse>();
+        Assert.NotNull(encounter);
+        Assert.Equal("IN_PROGRESS", encounter.StatusCode);
+
+        using var observation = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/clinical/encounters/{encounter.Id}/observations",
+            organizationId, branchId,
+            new { code = "HEART_RATE", display = "Heart rate", numericValue = 72m,
+                textValue = (string?)null, unit = "bpm", effectiveAtUtc = (DateTimeOffset?)null });
+        Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(observation)).StatusCode);
+
+        using var noteRequest = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/clinical/encounters/{encounter.Id}/notes",
+            organizationId, branchId,
+            new { noteType = "CONSULTATION", subjective = "Patient-reported history.",
+                objective = (string?)null, assessment = "Clinician assessment.", plan = "Follow-up review." });
+        var noteResponse = await _client.SendAsync(noteRequest);
+        Assert.Equal(HttpStatusCode.Created, noteResponse.StatusCode);
+        var note = await noteResponse.Content.ReadFromJsonAsync<ClinicalNoteResponse>();
+        Assert.NotNull(note);
+        Assert.Equal("DRAFT", note.StatusCode);
+
+        using var sign = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/clinical/encounters/{encounter.Id}/notes/{note.Id}/sign",
+            organizationId, branchId);
+        var signedResponse = await _client.SendAsync(sign);
+        Assert.Equal(HttpStatusCode.OK, signedResponse.StatusCode);
+        var signed = await signedResponse.Content.ReadFromJsonAsync<ClinicalNoteResponse>();
+        Assert.NotNull(signed);
+        Assert.Equal("SIGNED", signed.StatusCode);
+        Assert.NotNull(signed.SignedByIdentityId);
+
+        using var diagnosis = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/clinical/encounters/{encounter.Id}/diagnoses",
+            organizationId, branchId,
+            new { codingSystem = "ICD-10", code = "Z00.00", display = "Encounter for general adult medical examination",
+                categoryCode = "WORKING", isPrimary = true });
+        Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(diagnosis)).StatusCode);
+
+        using var medication = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/clinical/encounters/{encounter.Id}/medication-plans",
+            organizationId, branchId,
+            new { medicationDisplay = "Example medication", medicationCode = (string?)null, dose = "Review required",
+                route = (string?)null, frequency = (string?)null, duration = (string?)null,
+                quantity = (decimal?)null, instructions = "Draft only; not a prescription." });
+        var medicationResponse = await _client.SendAsync(medication);
+        Assert.Equal(HttpStatusCode.Created, medicationResponse.StatusCode);
+        var medicationPlan = await medicationResponse.Content.ReadFromJsonAsync<ClinicalMedicationPlanResponse>();
+        Assert.NotNull(medicationPlan);
+        Assert.Equal("DRAFT", medicationPlan.StatusCode);
+
+        using var complete = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/clinical/encounters/{encounter.Id}/complete",
+            organizationId, branchId);
+        var completed = await _client.SendAsync(complete);
+        Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+        var completedEncounter = await completed.Content.ReadFromJsonAsync<ClinicalEncounterResponse>();
+        Assert.NotNull(completedEncounter);
+        Assert.Equal("COMPLETED", completedEncounter.StatusCode);
+
+        using var addAfterCompletion = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/clinical/encounters/{encounter.Id}/observations",
+            organizationId, branchId,
+            new { code = "TEMP", display = "Temperature", numericValue = 36.8m,
+                textValue = (string?)null, unit = "C", effectiveAtUtc = (DateTimeOffset?)null });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(addAfterCompletion)).StatusCode);
+
+        await using var verify = _factory.Services.CreateAsyncScope();
+        var verifyDb = verify.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+        Assert.Single(await verifyDb.ClinicalObservations.Where(x => x.EncounterId == encounter.Id).ToListAsync());
+        Assert.Single(await verifyDb.ClinicalNotes.Where(x => x.EncounterId == encounter.Id && x.StatusCode == "SIGNED").ToListAsync());
+        Assert.Single(await verifyDb.ClinicalDiagnoses.Where(x => x.EncounterId == encounter.Id).ToListAsync());
+        Assert.Single(await verifyDb.ClinicalMedicationPlans.Where(x => x.EncounterId == encounter.Id).ToListAsync());
+        Assert.True(await verifyDb.AuditEvents.CountAsync(x => x.OrganizationId == organizationId &&
+            x.ResourceType.StartsWith("Clinical")) >= 5);
+    }
+
 
 }

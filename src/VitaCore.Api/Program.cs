@@ -34,12 +34,8 @@ else
         options.MapInboundClaims=false;
         options.TokenValidationParameters=new TokenValidationParameters
         {
-            ValidateIssuer=true,
-            ValidateAudience=true,
-            ValidateLifetime=true,
-            ValidateIssuerSigningKey=true,
-            ClockSkew=TimeSpan.FromMinutes(2),
-            NameClaimType="name"
+            ValidateIssuer=true, ValidateAudience=true, ValidateLifetime=true, ValidateIssuerSigningKey=true,
+            ClockSkew=TimeSpan.FromMinutes(2), NameClaimType="name"
         };
     });
 }
@@ -51,5 +47,5 @@ app.UseExceptionHandler(); if(origins.Length>0)app.UseCors(); app.UseAuthenticat
 if(app.Environment.IsDevelopment())app.MapOpenApi();
 app.MapGet("/health/live",()=>Results.Ok(new{status="Healthy"})).AllowAnonymous();
 app.MapGet("/health/ready",async(VitaCoreDbContext db,CancellationToken ct)=>await db.Database.CanConnectAsync(ct)?Results.Ok(new{status="Ready"}):Results.Problem(statusCode:503,title:"Database unavailable.")).AllowAnonymous();
-app.MapIdentityEndpoints(); app.MapPlatformBootstrapEndpoints(); app.MapOrganizationUserEndpoints(); app.MapPlatformAdministrationEndpoints(); app.MapPatientEndpoints(); app.MapPatientFamilyEndpoints(); app.Run();
+app.MapIdentityEndpoints(); app.MapPlatformBootstrapEndpoints(); app.MapOrganizationUserEndpoints(); app.MapPlatformAdministrationEndpoints(); app.MapPatientEndpoints(); app.MapPatientFamilyEndpoints(); app.MapClinicalEndpoints(); app.Run();
 public partial class Program { }

@@ -24,6 +24,8 @@ public sealed class ClinicalEncounterFoundation : Migration
             );
             CREATE UNIQUE INDEX "IX_clinical_encounters_OrganizationId_EncounterNumber" ON "vitacore"."clinical_encounters" ("OrganizationId","EncounterNumber");
             CREATE INDEX "IX_clinical_encounters_OrganizationId_BranchId_PatientId_OccurredAtUtc" ON "vitacore"."clinical_encounters" ("OrganizationId","BranchId","PatientId","OccurredAtUtc");
+            CREATE INDEX "IX_clinical_encounters_BranchId" ON "vitacore"."clinical_encounters" ("BranchId");
+            CREATE INDEX "IX_clinical_encounters_PatientId" ON "vitacore"."clinical_encounters" ("PatientId");
 
             CREATE TABLE "vitacore"."clinical_observations" (
                 "Id" uuid NOT NULL, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,
@@ -35,6 +37,8 @@ public sealed class ClinicalEncounterFoundation : Migration
                 CONSTRAINT "FK_clinical_observations_identities_RecordedByIdentityId" FOREIGN KEY ("RecordedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT
             );
             CREATE INDEX "IX_clinical_observations_OrganizationId_EncounterId_EffectiveAtUtc" ON "vitacore"."clinical_observations" ("OrganizationId","EncounterId","EffectiveAtUtc");
+            CREATE INDEX "IX_clinical_observations_EncounterId" ON "vitacore"."clinical_observations" ("EncounterId");
+            CREATE INDEX "IX_clinical_observations_RecordedByIdentityId" ON "vitacore"."clinical_observations" ("RecordedByIdentityId");
 
             CREATE TABLE "vitacore"."clinical_notes" (
                 "Id" uuid NOT NULL, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,
@@ -48,6 +52,9 @@ public sealed class ClinicalEncounterFoundation : Migration
                 CONSTRAINT "FK_clinical_notes_signers_SignedByIdentityId" FOREIGN KEY ("SignedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT
             );
             CREATE INDEX "IX_clinical_notes_OrganizationId_EncounterId_CreatedAtUtc" ON "vitacore"."clinical_notes" ("OrganizationId","EncounterId","CreatedAtUtc");
+            CREATE INDEX "IX_clinical_notes_EncounterId" ON "vitacore"."clinical_notes" ("EncounterId");
+            CREATE INDEX "IX_clinical_notes_AuthoredByIdentityId" ON "vitacore"."clinical_notes" ("AuthoredByIdentityId");
+            CREATE INDEX "IX_clinical_notes_SignedByIdentityId" ON "vitacore"."clinical_notes" ("SignedByIdentityId");
 
             CREATE TABLE "vitacore"."clinical_diagnoses" (
                 "Id" uuid NOT NULL, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,
@@ -59,6 +66,8 @@ public sealed class ClinicalEncounterFoundation : Migration
                 CONSTRAINT "FK_clinical_diagnoses_authors_RecordedByIdentityId" FOREIGN KEY ("RecordedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT
             );
             CREATE INDEX "IX_clinical_diagnoses_OrganizationId_EncounterId_IsPrimary" ON "vitacore"."clinical_diagnoses" ("OrganizationId","EncounterId","IsPrimary");
+            CREATE INDEX "IX_clinical_diagnoses_EncounterId" ON "vitacore"."clinical_diagnoses" ("EncounterId");
+            CREATE INDEX "IX_clinical_diagnoses_RecordedByIdentityId" ON "vitacore"."clinical_diagnoses" ("RecordedByIdentityId");
 
             CREATE TABLE "vitacore"."clinical_medication_plans" (
                 "Id" uuid NOT NULL, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,
@@ -71,6 +80,8 @@ public sealed class ClinicalEncounterFoundation : Migration
                 CONSTRAINT "FK_clinical_medication_plans_authors_AuthoredByIdentityId" FOREIGN KEY ("AuthoredByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT
             );
             CREATE INDEX "IX_clinical_medication_plans_OrganizationId_EncounterId" ON "vitacore"."clinical_medication_plans" ("OrganizationId","EncounterId");
+            CREATE INDEX "IX_clinical_medication_plans_EncounterId" ON "vitacore"."clinical_medication_plans" ("EncounterId");
+            CREATE INDEX "IX_clinical_medication_plans_AuthoredByIdentityId" ON "vitacore"."clinical_medication_plans" ("AuthoredByIdentityId");
             """);
     }
 

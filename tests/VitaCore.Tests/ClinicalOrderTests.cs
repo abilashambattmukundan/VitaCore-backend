@@ -37,7 +37,7 @@ public sealed class ClinicalOrderTests
 
         Assert.Equal(ClinicalOrderStatuses.Completed, order.StatusCode);
         Assert.Equal("result:lab:001", order.ResultReference);
-        Assert.Equal(5, order.Version);
+        Assert.Equal(6, order.Version);
     }
 
     [Fact]

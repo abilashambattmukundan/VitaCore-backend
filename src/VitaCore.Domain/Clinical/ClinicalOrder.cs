@@ -54,7 +54,7 @@ public sealed class ClinicalOrder : Entity
         string? medicationFrequencyCode,
         string? medicationDuration,
         decimal? medicationQuantity,
-        string? medicationQuantityUnit)
+        string? medicationQuantityUnit, Guid? supersedesOrderId = null, string? replacementReason = null)
     {
         if (organizationId == Guid.Empty || branchId == Guid.Empty || patientId == Guid.Empty ||
             encounterId == Guid.Empty || requestedByIdentityId == Guid.Empty)
@@ -72,6 +72,10 @@ public sealed class ClinicalOrder : Entity
             throw new ArgumentException("Order details exceed their maximum length.");
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 120)
             throw new ArgumentException("An idempotency key is required and must not exceed 120 characters.");
+        if (supersedesOrderId == Guid.Empty || (supersedesOrderId.HasValue && string.IsNullOrWhiteSpace(replacementReason)) ||
+            (!supersedesOrderId.HasValue && !string.IsNullOrWhiteSpace(replacementReason)) ||
+            replacementReason?.Length > 1000)
+            throw new ArgumentException("A replacement order must link one prior order and include a reason up to 1000 characters.");
         if (medicationDoseValue?.Length > 80 || medicationDoseUnit?.Length > 40 ||
             medicationRouteCode?.Length > 60 || medicationFrequencyCode?.Length > 60 ||
             medicationDuration?.Length > 100 || medicationQuantityUnit?.Length > 40)
@@ -98,6 +102,8 @@ public sealed class ClinicalOrder : Entity
         Indication = Normalize(indication);
         Instructions = Normalize(instructions);
         IdempotencyKey = idempotencyKey.Trim();
+        SupersedesOrderId = supersedesOrderId;
+        ReplacementReason = Normalize(replacementReason);
         DepartmentCode = Normalize(departmentCode)?.ToUpperInvariant();
         MedicationDoseValue = Normalize(medicationDoseValue);
         MedicationDoseUnit = Normalize(medicationDoseUnit);
@@ -129,6 +135,8 @@ public sealed class ClinicalOrder : Entity
     public string? Indication { get; private set; }
     public string? Instructions { get; private set; }
     public string IdempotencyKey { get; private set; } = string.Empty;
+    public Guid? SupersedesOrderId { get; private set; }
+    public string? ReplacementReason { get; private set; }
     public string? DepartmentCode { get; private set; }
     public string StatusCode { get; private set; } = ClinicalOrderStatuses.Draft;
     public string SafetyAssessmentStatusCode { get; private set; } = "NOT_ASSESSED";

@@ -134,6 +134,8 @@ public static class ClinicalOrderResultEndpoints
         if (order is null) return Results.NotFound();
         if (!await IsDepartmentMemberAsync(organizationId, branch, order.DepartmentCode, actor.Value, db, ct))
             return Results.Forbid();
+        if (order.StatusCode is not (ClinicalOrderStatuses.InProgress or ClinicalOrderStatuses.Completed))
+            return Results.Conflict(new { message = "Results can only be amended while an order is active or completed." });
         var prior = await db.ClinicalOrderResults.SingleOrDefaultAsync(x => x.Id == resultId &&
             x.OrderId == orderId && x.OrganizationId == organizationId && x.BranchId == branch, ct);
         if (prior is null) return Results.NotFound();
@@ -148,6 +150,14 @@ public static class ClinicalOrderResultEndpoints
                 request.Summary, request.SourceCode, request.SourceReference, request.ObservedAtUtc,
                 prior.Id, request.AmendmentReason);
             db.ClinicalOrderResults.Add(row);
+            if (order.StatusCode == ClinicalOrderStatuses.Completed)
+            {
+                var previousVersion = order.Version;
+                order.UpdateResultReference(actor.Value, row.Id.ToString());
+                db.ClinicalOrderStatusEvents.Add(new ClinicalOrderStatusEvent(organizationId, order.Id,
+                    actor.Value, ClinicalOrderStatuses.Completed, ClinicalOrderStatuses.Completed,
+                    "ORDER_RESULT_AMENDED", request.AmendmentReason, order.Version));
+            }
             await AddAuditAsync(http, db, organizationId, actor.Value, "CLINICAL_ORDER_RESULT_AMENDED", row.Id, ct);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{row.Id}", Map(row));

@@ -99,7 +99,9 @@ public static class AdmissionEndpoints
         if (!TryBranch(http, out var branch)) return Results.Forbid();
         var actor = await CurrentIdentityAsync(http, db, ct);
         if (actor is null) return Results.Forbid();
-        var ward = new HospitalWard(organizationId, branch, actor.Value, request.WardCode, request.DisplayName);
+        HospitalWard ward;
+        try { ward = new HospitalWard(organizationId, branch, actor.Value, request.WardCode, request.DisplayName); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["ward"] = [ex.Message] }); }
         db.HospitalWards.Add(ward);
         await AddAuditAsync(http, db, organizationId, actor.Value, "WARD_CREATED", "HospitalWard", ward.Id, ct);
         try { await db.SaveChangesAsync(ct); }
@@ -130,8 +132,10 @@ public static class AdmissionEndpoints
         if (ward is null) return Results.ValidationProblem(new Dictionary<string, string[]> {
             ["wardId"] = ["An active ward in the selected branch is required."]
         });
-        var bed = new HospitalBed(organizationId, branch, ward.Id, actor.Value,
-            request.BedCode, request.RoomNumber, request.BedTypeCode);
+        HospitalBed bed;
+        try { bed = new HospitalBed(organizationId, branch, ward.Id, actor.Value,
+            request.BedCode, request.RoomNumber, request.BedTypeCode); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["bed"] = [ex.Message] }); }
         db.HospitalBeds.Add(bed);
         await AddAuditAsync(http, db, organizationId, actor.Value, "BED_CREATED", "HospitalBed", bed.Id, ct);
         try { await db.SaveChangesAsync(ct); }
@@ -151,10 +155,12 @@ public static class AdmissionEndpoints
         if (await db.PatientAdmissions.AnyAsync(x => x.BedId == bedId &&
             x.StatusCode != PatientAdmissionStatuses.Discharged, ct))
             return Results.Conflict(new { code = "BED_HAS_ACTIVE_ADMISSION", message = "A bed with an active admission cannot be reserved or placed in maintenance." });
+        if (string.IsNullOrWhiteSpace(request.StatusCode))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["statusCode"] = ["Bed status is required."] });
         var from = bed.StatusCode;
         try
         {
-            if (request.StatusCode?.Trim().ToUpperInvariant() == HospitalBedStatuses.Available)
+            if (request.StatusCode.Trim().ToUpperInvariant() == HospitalBedStatuses.Available)
                 bed.ReturnToAvailable();
             else
             {
@@ -205,6 +211,11 @@ public static class AdmissionEndpoints
         if (!string.IsNullOrWhiteSpace(statusCode)) query = query.Where(x => x.StatusCode == statusCode.Trim().ToUpperInvariant());
         if (patientId.HasValue) query = query.Where(x => x.PatientId == patientId.Value);
         var rows = await query.OrderByDescending(x => x.AdmittedAtUtc).Take(1000).ToListAsync(ct);
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        db.AuditEvents.Add(new AuditEvent(actor.Value, organizationId, "PATIENT_ADMISSIONS_ACCESSED",
+            "PatientAdmissionCollection", branch.ToString(), "SUCCESS", http.TraceIdentifier));
+        await db.SaveChangesAsync(ct);
         return Results.Ok(rows.Select(Map));
     }
 
@@ -217,13 +228,16 @@ public static class AdmissionEndpoints
         var idempotencyKey = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(idempotencyKey))
             return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED", message = "Idempotency-Key header is required." });
+        if (idempotencyKey.Trim().Length > 120)
+            return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_INVALID", message = "Idempotency-Key must not exceed 120 characters." });
         var existing = await db.PatientAdmissions.SingleOrDefaultAsync(x =>
             x.OrganizationId == organizationId && x.AdmittedByIdentityId == actor.Value &&
             x.IdempotencyKey == idempotencyKey, ct);
         if (existing is not null)
         {
             if (existing.PatientId == request.PatientId && existing.WardId == request.WardId &&
-                existing.BedId == request.BedId && existing.AdmissionNumber == request.AdmissionNumber)
+                existing.BedId == request.BedId && existing.AdmissionNumber == request.AdmissionNumber &&
+                existing.AdmissionReason == request.AdmissionReason.Trim())
                 return Results.Ok(Map(existing));
             return Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED", message = "Idempotency key was already used for a different admission." });
         }
@@ -245,8 +259,10 @@ public static class AdmissionEndpoints
         var fromBedStatus = bed.StatusCode;
         try { bed.Occupy(); }
         catch (InvalidOperationException ex) { return Results.Conflict(new { code = "BED_NOT_AVAILABLE", message = ex.Message }); }
-        var admission = new PatientAdmission(organizationId, branch, patient.Id, ward.Id, bed.Id,
-            actor.Value, request.AdmissionNumber, request.AdmissionReason, idempotencyKey);
+        PatientAdmission admission;
+        try { admission = new PatientAdmission(organizationId, branch, patient.Id, ward.Id, bed.Id,
+            actor.Value, request.AdmissionNumber, request.AdmissionReason, idempotencyKey.Trim()); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["admission"] = [ex.Message] }); }
         db.PatientAdmissions.Add(admission);
         db.PatientAdmissionEvents.Add(new PatientAdmissionEvent(organizationId, branch, admission.Id,
             actor.Value, "ADMITTED", null, PatientAdmissionStatuses.Admitted, null, null,
@@ -365,6 +381,11 @@ public static class AdmissionEndpoints
         var rows = await db.PatientAdmissionEvents.AsNoTracking()
             .Where(x => x.OrganizationId == organizationId && x.BranchId == branch && x.AdmissionId == admissionId)
             .OrderBy(x => x.OccurredAtUtc).Take(500).ToListAsync(ct);
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        db.AuditEvents.Add(new AuditEvent(actor.Value, organizationId, "PATIENT_ADMISSION_HISTORY_ACCESSED",
+            "PatientAdmission", admissionId.ToString(), "SUCCESS", http.TraceIdentifier));
+        await db.SaveChangesAsync(ct);
         return Results.Ok(rows.Select(Map));
     }
 }

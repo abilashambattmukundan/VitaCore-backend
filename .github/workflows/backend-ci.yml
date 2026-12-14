@@ -48,6 +48,10 @@ jobs:
       - name: Commit generated EF model snapshot
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/')
         run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
+          rm -rf src/VitaCore.Infrastructure/Persistence/Migrations/Probe
+          dotnet ef migrations add ReplacementModelProbe --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj --output-dir Persistence/Migrations/Probe
           rm -rf src/VitaCore.Infrastructure/Persistence/Migrations/Probe
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

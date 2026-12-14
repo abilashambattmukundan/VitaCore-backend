@@ -2,7 +2,7 @@ namespace VitaCore.Application.Clinical;
 
 public sealed record MedicationSafetyAllergyInput(
     string SubstanceDisplay, string? SubstanceCodeSystem, string? SubstanceCode,
-    string Reaction, string SeverityCode);
+    string Reaction, string SeverityCode, string VerificationStatusCode);
 
 public sealed record MedicationSafetyMedicationInput(
     string MedicationDisplay, string? MedicationCodeSystem, string? MedicationCode,

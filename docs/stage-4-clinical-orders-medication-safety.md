@@ -8,7 +8,7 @@ IN PROGRESS — the first order-lifecycle slice is implemented on the backend an
 - Draft creation, bounded branch-scoped listing/detail, idempotency key handling, department assignment, submit/accept/start/complete/reject/cancel lifecycle methods and immutable status events.
 - Organization/branch/patient/encounter ownership, server-side order permissions, audit events, optimistic version concurrency and a PostgreSQL migration.
 - Medication order submission requires a referenced passed safety assessment and explicit prescriber authorization. The public API deliberately returns a blocked/unavailable response because a governed medication safety service and server-side prescriber credential verification are not yet connected.
-- Stage 4B first slice: append-only allergy statements with source, reaction, severity, clinical status, recorder, verification state and verifier attribution; unverified statements remain explicitly unverified.
+- Stage 4B: append-only allergy statements with source, reaction, severity, clinical status, recorder, verification state and verifier attribution; unverified statements remain explicitly unverified. Patient-level review is explicit: UNKNOWN until a review is started, then REVIEWED_NO_KNOWN_ALLERGIES or ALLERGIES_RECORDED. A negative decision is rejected if any active allergy assertion remains, including an unverified one; a positive decision requires a verified active allergy.
 - Stage 4B first slice: versioned medication reconciliation snapshots and source-aware medication statements, with explicit reviewer attribution and immutable reviewed snapshots.
 - Branch-scoped allergy and medication reconciliation API routes, dedicated permission codes, audit events, PostgreSQL migration and domain tests are present.
 - Frontend encounter workspace includes a permission-gated allergy and medication reconciliation panel backed by typed API services. It warns that absent allergy/medication data is not evidence of a negative history.
@@ -17,7 +17,7 @@ IN PROGRESS — the first order-lifecycle slice is implemented on the backend an
 
 ### Remaining before Stage 4 closeout
 - Complete allergy reconciliation header/state workflow, including explicit UNKNOWN, RECONCILIATION_REQUIRED, REVIEWED_NO_KNOWN_ALLERGIES and ALLERGIES_RECORDED decisions. The current slice verifies individual allergy assertions but does not yet persist a patient-level negative-allergy review decision.
-- Allergy statement correction/amendment linkage and reviewer permission/credential governance.
+- Allergy statement correction/amendment linkage and reviewer credential governance.
 - Prescriber credential/privilege verification and a governed, versioned medication safety assessment service.
 - Department-owned queues and assignment/acceptance/acknowledgement controls with department membership enforcement.
 - Result linkage, amendments/replacement orders, cancellation reason enforcement across all transitions, consent-purpose checks, concurrency and idempotency integration tests.

@@ -1,0 +1,106 @@
+# Stage 4 — Clinical Orders, Medication Safety and Department Integration
+
+## Status
+Planning contract only. Stage 4 implementation is not complete. Stage 3 encounter/EMR foundations remain the baseline. This document is not a validated clinical protocol or clearance for live care.
+
+## Goals
+1. Establish a common, auditable order lifecycle for medication, laboratory, imaging, procedure, nursing and referral requests.
+2. Connect encounter orders to owning department queues without duplicating Pharmacy, Laboratory or Radiology ownership.
+3. Add medication reconciliation and safety gates without treating missing or unverified data as safe.
+4. Enforce organization, branch, patient, encounter, consent, clinician privilege and audit boundaries on every read and command.
+5. Make order creation and lifecycle commands safe under retries and concurrent requests.
+
+## Clinical safety boundaries
+- A Stage 3 draft medication plan is not a prescription and must never be auto-converted into an order.
+- Medication orders remain non-authorized until an appropriately privileged clinician explicitly reviews and authorizes them. Fail closed when privilege cannot be established.
+- Allergy states must distinguish UNKNOWN, RECONCILIATION_REQUIRED, REVIEWED_NO_KNOWN_ALLERGIES and ALLERGIES_RECORDED. Missing data is not equivalent to no known allergies.
+- Record allergy substance, reaction, clinical status, verification status, source, onset and recorder. Never infer absence of allergy.
+- Do not claim drug-interaction, dose-range, renal/hepatic, pregnancy, paediatric or formulary checks unless a governed, versioned terminology/rules service and required patient context are connected and tested.
+- If mandatory medication safety evidence or service is unavailable, block authorization/dispatch with a clear reason. Never silently downgrade to a warning.
+- No AI/self-healing process may create, modify, authorize, discontinue or cancel an order or change a medication. Assistive suggestions are not actions; a credentialed human records the decision.
+- Do not automatically send orders to a pharmacy, LIS, PACS, device or external provider until the integration, acknowledgement, retry and reconciliation contracts are implemented.
+- Never hard-delete orders or clinical events. Corrections use append-only amendments/replacements with actor, reason and linkage.
+
+## Common order model
+The order aggregate should include organization, branch, patient and encounter IDs; stable order number; category, code system/code/display and priority; requester identity/time; indication and instructions; lifecycle status and status history; department ownership; cancellation/rejection reason; an idempotency key scoped to organization/requester; optimistic concurrency/version token; external correlation references only; timestamps and append-only audit events.
+
+Categories: MEDICATION, LABORATORY, IMAGING, PROCEDURE, NURSING, REFERRAL.
+
+Suggested lifecycle: DRAFT → SUBMITTED → ACCEPTED → IN_PROGRESS → COMPLETED. Terminal alternatives: REJECTED and CANCELLED. Only valid transitions are accepted. Department acceptance and execution are recorded by the assigned department identity.
+
+Medication orders require coded medication reference, dose value/unit, route, frequency, duration, quantity, start/end timing, indication, substitution policy and prescriber identity. Free text alone is not a verified catalogue entry.
+
+## Medication reconciliation and review
+Keep source-reported medications separate from clinician-verified current medications. Record discrepancies as review tasks; never silently overwrite history.
+
+Before medication authorization, require:
+- Active encounter and patient in the selected organization and branch.
+- Active authenticated identity and server-resolved prescribing privilege.
+- Explicit, current medication reconciliation state.
+- Allergy reconciliation reviewed by an authorized clinician; UNKNOWN and RECONCILIATION_REQUIRED block authorization.
+- Required order fields and documented indication.
+- Successful, versioned medication safety assessment when a governed safety service is configured.
+- Explicit clinician authorization with timestamp and identity.
+
+A missing safety service produces SAFETY_REVIEW_UNAVAILABLE and blocks authorization. Do not invent interaction results.
+
+## Planned API contract
+All routes are under /api/v1/organizations/{organizationId}. Require validated OIDC authentication, matching X-Organization-Id, authorized X-Branch-Id, server-resolved permissions, patient/encounter branch isolation and purpose-appropriate consent checks.
+
+### Orders
+- GET /orders?patientId=&encounterId=&category=&status= — bounded branch-scoped search (maximum 100).
+- POST /orders — create a draft order; require Idempotency-Key.
+- GET /orders/{orderId} — detail with status history.
+- POST /orders/{orderId}/submit — submit for department review.
+- POST /orders/{orderId}/accept — department acceptance.
+- POST /orders/{orderId}/start — mark execution started.
+- POST /orders/{orderId}/complete — complete with required outcome/result reference where applicable.
+- POST /orders/{orderId}/reject — reject with reason.
+- POST /orders/{orderId}/cancel — cancel with reason and authorization check.
+- POST /orders/{orderId}/amend — append an amendment linked to the superseded order.
+
+### Medication safety
+- GET/POST /patients/{patientId}/allergies — list and record allergy statements.
+- POST /patients/{patientId}/allergies/{allergyId}/verify — explicit authorized verification.
+- GET/POST /patients/{patientId}/medication-reconciliation — record source-aware reconciliation.
+- POST /orders/{orderId}/medication-safety-assessments — request and persist a versioned assessment; unavailable service blocks authorization.
+- POST /orders/{orderId}/authorize-medication — explicit privileged clinician authorization only after all mandatory gates pass.
+
+### Department work queues
+- GET /departments/{departmentCode}/orders?status= — branch-scoped queue for the owning department.
+- POST /orders/{orderId}/assign — assign to a department/work queue with actor and reason.
+- POST /orders/{orderId}/acknowledge — record department acknowledgement.
+- Department completion links results or execution records to the originating order; result ownership remains with the appropriate clinical service.
+
+## Planned permissions
+Use explicit server-side permissions, not UI roles or client-supplied claims:
+- ORDER.READ, ORDER.CREATE, ORDER.SUBMIT, ORDER.CANCEL, ORDER.AMEND.
+- ORDER.DEPARTMENT_ACCEPT, ORDER.DEPARTMENT_EXECUTE.
+- MEDICATION.RECONCILE, MEDICATION.SAFETY_REVIEW, MEDICATION.AUTHORIZE.
+- ALLERGY.READ, ALLERGY.MANAGE, ALLERGY.VERIFY.
+
+Prescribing/medication authorization privileges are separate from general clinical write access. Department staff do not gain prescriber privileges by accepting or executing orders.
+
+## Persistence and isolation
+- Add organization, branch, patient and encounter ownership to order aggregates and enforce matching relationships in server queries and database constraints.
+- Use composite ownership constraints to prevent cross-tenant or cross-branch references.
+- Use restrictive foreign-key deletion for clinical records.
+- Add unique constraints for order numbers and idempotency keys within their intended scope.
+- Persist immutable order status events, safety assessment version/results and audit events.
+- Add concurrency tokens and test simultaneous commands.
+- Filter queries by resolved organization and branch before loading patient-linked records.
+
+## Required validation
+Backend tests must cover domain transitions, required fields, missing/insufficient privilege, inactive membership, wrong organization/branch, department mismatch, non-prescriber medication authorization, patient/encounter relationship, consent-purpose enforcement, idempotency, stale versions, concurrent commands, allergy unknown vs reviewed-no-known-allergies, unavailable safety service blocking, and audit events for every material action. Validate EF migration discovery, idempotent SQL and migrations/integration against disposable PostgreSQL.
+
+Frontend must use typed providers and the shared authenticated API client; provide encounter-linked order composition/timeline, explicit allergy and reconciliation states, medication authorization with blocking reasons, department work queues, accessible validation and responsive/loading/error/empty states. Test permission gating, transitions, safety blocks, retries and API errors. Do not invent endpoints or claim unsupported integrations are live.
+
+## Delivery sequence
+1. Add domain model, permissions and database migration.
+2. Implement branch/tenant/encounter-scoped order APIs and lifecycle with idempotency/concurrency.
+3. Implement allergy and medication reconciliation records and authorization gates.
+4. Implement department assignment/acceptance/execution queues and result linkage.
+5. Connect frontend workspaces to verified API contracts; unsupported integrations remain explicitly unavailable.
+6. Run backend and frontend validation, inspect the complete diff and update closeout documentation.
+
+Stage 4 is complete only when both repositories pass full CI validation and implemented behavior matches this contract. Production clinical use additionally requires external integrations, credential/privilege governance, clinical safety review and deployment controls.

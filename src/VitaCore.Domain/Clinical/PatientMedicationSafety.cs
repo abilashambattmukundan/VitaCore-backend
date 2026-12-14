@@ -264,13 +264,13 @@ public sealed class PatientAllergyReconciliation : Entity
     public DateTimeOffset? ReviewedAtUtc { get; private set; }
     public int Version { get; private set; }
 
-    public void Review(Guid reviewerIdentityId, string decisionCode, bool hasVerifiedActiveAllergy, DateTimeOffset? now = null)
+    public void Review(Guid reviewerIdentityId, string decisionCode, bool hasActiveAllergy, bool hasVerifiedActiveAllergy, DateTimeOffset? now = null)
     {
         if (reviewerIdentityId == Guid.Empty) throw new ArgumentException("Reviewer identity is required.");
         if (StatusCode != PatientAllergyReconciliationStatuses.ReconciliationRequired)
             throw new InvalidOperationException("Only an open allergy reconciliation can be reviewed.");
         var decision = string.IsNullOrWhiteSpace(decisionCode) ? string.Empty : decisionCode.Trim().ToUpperInvariant();
-        if (decision == PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies && hasVerifiedActiveAllergy)
+        if (decision == PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies && hasActiveAllergy)
             throw new InvalidOperationException("A verified active allergy exists. The review must record ALLERGIES_RECORDED.");
         if (decision == PatientAllergyReconciliationStatuses.AllergiesRecorded && !hasVerifiedActiveAllergy)
             throw new InvalidOperationException("At least one verified active allergy statement is required.");

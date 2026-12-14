@@ -20,7 +20,7 @@ Every tenant-owned aggregate must carry an organization identifier. Queries and 
 
 ## Audit and clinical safety
 
-Initial tenant provisioning, user provisioning, membership status changes, role changes, branch grants/revocations and platform tenant status changes create audit records. A production audit writer, tamper-evident storage, retention controls, redaction, correlation propagation and access review are not implemented yet. Clinical records, consent, prescriptions, orders, identity verification and external integrations are not implemented in this foundation.
+Initial tenant provisioning, user provisioning, membership status changes, role changes, branch grants/revocations and platform tenant status changes create audit records. A production audit writer, tamper-evident storage, retention controls, redaction, correlation propagation and access review are not implemented yet. Patient registry, consent records, clinical encounters, notes, observations, diagnoses, allergy statements and reconciliation, medication history snapshots, and clinical-order lifecycle foundations are implemented on the feature branch. They are not yet a production EHR or prescribing service: comprehensive consent-purpose enforcement, clinician credential/privilege verification, governed medication safety assessment, department-owned work queues, tamper-evident audit storage, retention controls and validated external integrations remain outstanding.
 
 ## Authentication
 

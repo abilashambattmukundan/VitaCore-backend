@@ -115,11 +115,12 @@ All routes below are under `/api/v1/organizations/{organizationId}/clinical`. Re
 | POST | `/encounters/{encounterId}/cancel` | `CLINICAL.MANAGE` | Cancel in-progress encounter |
 | GET/POST | `/encounters/{encounterId}/observations` | READ / MANAGE | List or record a numeric/text observation |
 | GET/POST | `/encounters/{encounterId}/notes` | READ / MANAGE | List or create a draft note |
+| PUT | `/encounters/{encounterId}/notes/{noteId}` | `CLINICAL.MANAGE` | Update an unsigned draft note by its author only |
 | POST | `/encounters/{encounterId}/notes/{noteId}/sign` | `CLINICAL.MANAGE` | Sign a non-empty draft note as authenticated identity |
 | GET/POST | `/encounters/{encounterId}/diagnoses` | READ / MANAGE | List or record coded diagnosis metadata |
 | GET/POST | `/encounters/{encounterId}/medication-plans` | READ / MANAGE | List or create draft-only medication plan |
 
-Encounter states are `IN_PROGRESS`, `COMPLETED`, and `CANCELLED`. Only in-progress encounters accept new records. Signed notes cannot be edited. Clinical records are not hard-deleted. Every create, sign, complete, and cancel action writes an audit event with the authenticated actor where resolvable.
+Encounter states are `IN_PROGRESS`, `COMPLETED`, and `CANCELLED`. Only in-progress encounters accept new records. Only the original author can update an unsigned draft note; signed notes cannot be edited. Clinical records are not hard-deleted. Every create, sign, complete, and cancel action writes an audit event with the authenticated actor where resolvable.
 
 Clinical observations store source-entered value, unit, effective time and recorder; this milestone performs no interpretation, alerts or clinical decision support. Diagnosis coding is captured as supplied; no terminology validation is performed. Medication plans remain `DRAFT` and are not prescriptions, pharmacy orders or dispensing instructions. No medication catalog, allergy interaction checking, e-prescribing or pharmacy transmission is included.
 

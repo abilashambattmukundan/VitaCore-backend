@@ -706,6 +706,17 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.NotNull(note);
         Assert.Equal("DRAFT", note.StatusCode);
 
+        using var updateNote = CreatePatientRequest(HttpMethod.Put,
+            $"/api/v1/organizations/{organizationId}/clinical/encounters/{encounter.Id}/notes/{note.Id}",
+            organizationId, branchId,
+            new { noteType = "CONSULTATION", subjective = "Updated patient-reported history.",
+                objective = "Updated objective.", assessment = "Clinician assessment.", plan = "Follow-up review." });
+        var updateNoteResponse = await _client.SendAsync(updateNote);
+        Assert.Equal(HttpStatusCode.OK, updateNoteResponse.StatusCode);
+        var updatedNote = await updateNoteResponse.Content.ReadFromJsonAsync<ClinicalNoteResponse>();
+        Assert.NotNull(updatedNote);
+        Assert.Equal("Updated patient-reported history.", updatedNote.Subjective);
+
         using var sign = CreatePatientRequest(HttpMethod.Post,
             $"/api/v1/organizations/{organizationId}/clinical/encounters/{encounter.Id}/notes/{note.Id}/sign",
             organizationId, branchId);
@@ -715,6 +726,14 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.NotNull(signed);
         Assert.Equal("SIGNED", signed.StatusCode);
         Assert.NotNull(signed.SignedByIdentityId);
+        Assert.Equal("Updated patient-reported history.", signed.Subjective);
+
+        using var editSigned = CreatePatientRequest(HttpMethod.Put,
+            $"/api/v1/organizations/{organizationId}/clinical/encounters/{encounter.Id}/notes/{note.Id}",
+            organizationId, branchId,
+            new { noteType = "CONSULTATION", subjective = "Attempt to alter signed note.",
+                objective = (string?)null, assessment = (string?)null, plan = (string?)null });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(editSigned)).StatusCode);
 
         using var diagnosis = CreatePatientRequest(HttpMethod.Post,
             $"/api/v1/organizations/{organizationId}/clinical/encounters/{encounter.Id}/diagnoses",

@@ -33,6 +33,7 @@ public static class ClinicalEndpoints
         group.MapPost("/encounters/{encounterId:guid}/observations", AddObservationAsync).RequireAuthorization(AuthorizationPolicies.ClinicalManage);
         group.MapGet("/encounters/{encounterId:guid}/notes", ListNotesAsync).RequireAuthorization(AuthorizationPolicies.ClinicalRead);
         group.MapPost("/encounters/{encounterId:guid}/notes", AddNoteAsync).RequireAuthorization(AuthorizationPolicies.ClinicalManage);
+        group.MapPut("/encounters/{encounterId:guid}/notes/{noteId:guid}", UpdateNoteAsync).RequireAuthorization(AuthorizationPolicies.ClinicalManage);
         group.MapPost("/encounters/{encounterId:guid}/notes/{noteId:guid}/sign", SignNoteAsync).RequireAuthorization(AuthorizationPolicies.ClinicalManage);
         group.MapGet("/encounters/{encounterId:guid}/diagnoses", ListDiagnosesAsync).RequireAuthorization(AuthorizationPolicies.ClinicalRead);
         group.MapPost("/encounters/{encounterId:guid}/diagnoses", AddDiagnosisAsync).RequireAuthorization(AuthorizationPolicies.ClinicalManage);
@@ -175,6 +176,30 @@ public static class ClinicalEndpoints
         await db.SaveChangesAsync(ct);
         return Results.Created($"/api/v1/organizations/{organizationId}/clinical/encounters/{encounterId}/notes/{row.Id}",
             new ClinicalNoteResponse(row.Id, row.EncounterId, row.AuthoredByIdentityId, row.SignedByIdentityId, row.NoteType, row.Subjective, row.Objective, row.Assessment, row.Plan, row.StatusCode, row.SignedAtUtc));
+    }
+
+    private static async Task<IResult> UpdateNoteAsync(Guid organizationId, Guid encounterId, Guid noteId,
+        ClinicalNoteRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var encounter = await FindEncounterAsync(organizationId, encounterId, branch, db, ct);
+        if (encounter is null) return Results.NotFound();
+        if (encounter.StatusCode != ClinicalEncounterStatuses.InProgress)
+            return Results.Conflict(new { message = "Notes cannot be updated after the encounter is closed." });
+        var note = await db.ClinicalNotes.SingleOrDefaultAsync(x => x.Id == noteId &&
+            x.OrganizationId == organizationId && x.EncounterId == encounterId, ct);
+        if (note is null) return Results.NotFound();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        if (note.AuthoredByIdentityId != actor.Value) return Results.Forbid();
+        try { note.UpdateDraft(request.Subjective, request.Objective, request.Assessment, request.Plan); }
+        catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["note"] = [ex.Message] }); }
+        await AddAuditAsync(http, db, organizationId, "CLINICAL_NOTE_DRAFT_UPDATED", "ClinicalNote", note.Id, ct);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new ClinicalNoteResponse(note.Id, note.EncounterId, note.AuthoredByIdentityId,
+            note.SignedByIdentityId, note.NoteType, note.Subjective, note.Objective, note.Assessment,
+            note.Plan, note.StatusCode, note.SignedAtUtc));
     }
 
     private static async Task<IResult> SignNoteAsync(Guid organizationId, Guid encounterId, Guid noteId, HttpContext http, VitaCoreDbContext db, CancellationToken ct)

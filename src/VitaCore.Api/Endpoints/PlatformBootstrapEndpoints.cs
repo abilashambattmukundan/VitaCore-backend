@@ -31,6 +31,7 @@ public static class PlatformBootstrapEndpoints
         ("ORDER.DEPARTMENT_REVIEW","Acknowledge current final results for the assigned department."),
         ("ADT.READ","View wards, beds and patient admissions."),
         ("ADT.MANAGE","Create admissions, transfer patients and complete discharge workflows."),
+        ("BED.READ","View bed inventory and current bed status."),
         ("BED.MANAGE","Create beds and manage maintenance or reservation status."),
         ("HOUSEKEEPING.MANAGE","Complete bed cleaning and return beds to availability."),
         ("ORDER.CANCEL","Cancel clinical orders."),

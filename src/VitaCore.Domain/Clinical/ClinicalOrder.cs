@@ -212,6 +212,16 @@ public sealed class ClinicalOrder : Entity
         BumpVersion(CompletedAtUtc.Value);
     }
 
+    public void UpdateResultReference(Guid actorIdentityId, string resultReference, DateTimeOffset? now = null)
+    {
+        RequireStatus(ClinicalOrderStatuses.Completed);
+        RequireActor(actorIdentityId);
+        if (string.IsNullOrWhiteSpace(resultReference) || resultReference.Length > 256)
+            throw new ArgumentException("A valid replacement result reference is required.");
+        ResultReference = resultReference.Trim();
+        BumpVersion(now ?? DateTimeOffset.UtcNow);
+    }
+
     public void Reject(Guid actorIdentityId, string reason, DateTimeOffset? now = null)
     {
         if (StatusCode is not (ClinicalOrderStatuses.Submitted or ClinicalOrderStatuses.Accepted))

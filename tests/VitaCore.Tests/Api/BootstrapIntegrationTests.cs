@@ -613,6 +613,56 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.True(await verifyDb.AuditEvents.AnyAsync(x => x.Action == "MEDICATION_RECONCILIATION_REVIEWED"));
     }
 
+    [Fact]
+    public async Task Department_queue_requires_active_department_membership_and_revoke_removes_access()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        Guid identityId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+            identityId = (await db.ExternalIdentities.SingleAsync()).Id;
+        }
+
+        using var createDepartment = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/departments", organizationId, branchId,
+            new { departmentCode = "LAB", displayName = "Laboratory" });
+        var createResponse = await _client.SendAsync(createDepartment);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var department = await createResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var departmentId = department.GetProperty("id").GetGuid();
+        var queuePath = $"/api/v1/organizations/{organizationId}/departments/{departmentId}/queue";
+
+        using var queueBeforeGrant = CreatePatientRequest(HttpMethod.Get, queuePath, organizationId, branchId);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.SendAsync(queueBeforeGrant)).StatusCode);
+
+        using var grant = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/departments/{departmentId}/memberships",
+            organizationId, branchId, new { externalIdentityId = identityId });
+        var grantResponse = await _client.SendAsync(grant);
+        Assert.Equal(HttpStatusCode.Created, grantResponse.StatusCode);
+        var membership = await grantResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var membershipId = membership.GetProperty("id").GetGuid();
+
+        using var queueAfterGrant = CreatePatientRequest(HttpMethod.Get, queuePath, organizationId, branchId);
+        var queueResponse = await _client.SendAsync(queueAfterGrant);
+        Assert.Equal(HttpStatusCode.OK, queueResponse.StatusCode);
+        var queue = await queueResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Empty(queue.GetProperty("items").EnumerateArray());
+
+        using var revoke = CreatePatientRequest(HttpMethod.Delete,
+            $"/api/v1/organizations/{organizationId}/departments/{departmentId}/memberships/{membershipId}",
+            organizationId, branchId);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(revoke)).StatusCode);
+
+        using var queueAfterRevoke = CreatePatientRequest(HttpMethod.Get, queuePath, organizationId, branchId);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.SendAsync(queueAfterRevoke)).StatusCode);
+    }
+
     private static HttpRequestMessage CreatePatientRequest(
         HttpMethod method, string path, Guid organizationId, Guid branchId, object? body = null)
     {

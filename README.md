@@ -12,16 +12,40 @@ Configurable healthcare platform backend built with .NET 10, PostgreSQL and Clea
 - Organization user administration: list users/roles, create memberships, activate/deactivate, change role, grant/revoke branch access.
 - Explicit server-side user-read and user-management permission policies.
 - Platform-owner-only organization listing and tenant activation/suspension operations.
-- Audit events for administrative mutations.
+- Audit events for administrative mutations and patient/family/consent changes.
+- Patient registration, branch-scoped patient listing, medical-record-number uniqueness and patient consent grant/list/revoke APIs.
+- Family records and patient-family membership, with explicit representative/guardian authorizations that can be revoked.
+- Individual or family-level insurance coverage metadata using vault-token references, never raw policy/card numbers.
+- Opaque identity-provider reference persistence; verification remains pending until a trusted provider integration is connected.
 - `GET /api/v1/identity/me`, liveness/readiness endpoints and development OpenAPI.
-- Docker Compose PostgreSQL, environment template, domain lifecycle tests and GitHub Actions validation.
+- Three PostgreSQL EF Core migrations, Docker Compose PostgreSQL, environment template, API integration tests and GitHub Actions validation.
 
 ## Important boundaries
 
-This is an evolving backend foundation, not a production-ready clinical system. No EF Core migration has been generated/applied, no database is provisioned, and no production audit writer, consent enforcement, patient/clinical APIs, identity-provider tenant configuration or connected external systems exist yet. Do not place real patient data or credentials in this repository.
+This is an evolving backend foundation, not a production-ready clinical system. The three EF Core migrations have been validated and applied only to ephemeral CI PostgreSQL; no production database has been provisioned or migrated. Patient demographic and consent endpoints exist, but consent is not yet enforced around clinical-record access because clinical record APIs are not implemented. Representative authorizations are recorded but must be explicitly enforced by every future clinical endpoint. Identity-provider verification and insurer/vault integrations are not connected; identity and insurance records remain pending metadata. No raw national ID, identity document, biometric, insurance card or policy number should be stored. Production audit hardening, real OIDC configuration, key management, external integrations, deployment and security review remain outstanding. Do not place real patient data or credentials in this repository.
 
 ## Local development
 
 Requires .NET 10 SDK and PostgreSQL 16+. Start the database with `docker compose up -d postgres`, configure connection/authentication settings using environment variables or .NET user-secrets, then run `dotnet restore VitaCore.sln`, `dotnet build VitaCore.sln` and `dotnet test VitaCore.sln`.
 
 See [docs/development.md](docs/development.md), [docs/architecture.md](docs/architecture.md) and [docs/frontend-integration-contract.md](docs/frontend-integration-contract.md).
+
+
+## Patient and family API surface
+
+Tenant-owned requests use `X-Organization-Id`; patient and family operations also require an authorized `X-Branch-Id`. These values select context only and are validated against server-resolved membership.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/organizations/{organizationId}/patients` | Register a patient |
+| `GET /api/v1/organizations/{organizationId}/patients` | List patients in the selected branch |
+| `GET/POST /api/v1/organizations/{organizationId}/patients/{patientId}/consents` | Read/grant consent |
+| `POST /api/v1/organizations/{organizationId}/patients/{patientId}/consents/{consentId}/revoke` | Revoke consent |
+| `POST /api/v1/organizations/{organizationId}/patient-families` | Create a family |
+| `GET /api/v1/organizations/{organizationId}/patient-families/{familyId}` | Read family and branch-visible members |
+| `POST /api/v1/organizations/{organizationId}/patient-families/{familyId}/members` | Link a patient to a family |
+| `POST/GET /api/v1/organizations/{organizationId}/patients/{patientId}/representatives` | Grant/list explicit representative authority |
+| `POST /api/v1/organizations/{organizationId}/patients/{patientId}/representatives/{authorizationId}/revoke` | Revoke representative authority |
+| `POST/GET /api/v1/organizations/{organizationId}/patients/insurance-coverages` | Create/list individual or family coverage metadata |
+
+Family membership does not grant access to a member's clinical record. Representative authority requires a distinct patient, authority code, scope and evidence reference. Insurance coverage must specify exactly one patient or family owner and a `vault:` reference; coverage verification remains pending.

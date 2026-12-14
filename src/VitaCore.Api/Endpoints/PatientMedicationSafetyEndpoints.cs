@@ -10,7 +10,7 @@ namespace VitaCore.Api.Endpoints;
 public sealed record CreateAllergyStatementRequest(string SubstanceDisplay, string? SubstanceCodeSystem,
     string? SubstanceCode, string Reaction, string SeverityCode, string ClinicalStatusCode,
     string SourceCode, DateTimeOffset? OnsetAtUtc);
-public sealed record CreateMedicationReconciliationRequest(string StatusCode, string SourceCode,
+public sealed record CreateAllergyReconciliationRequest(string SourceCode, string? SourceReference, string? Notes);\npublic sealed record ReviewAllergyReconciliationRequest(string DecisionCode);\npublic sealed record CreateMedicationReconciliationRequest(string StatusCode, string SourceCode,
     string? SourceReference, string? Notes);
 public sealed record CreateMedicationStatementRequest(string MedicationDisplay, string? MedicationCodeSystem,
     string? MedicationCode, string StatusCode, string SourceCode, string? Dose, string? Route,
@@ -25,7 +25,7 @@ public static class PatientMedicationSafetyEndpoints
         group.MapGet("/allergies", ListAllergiesAsync).RequireAuthorization(AuthorizationPolicies.AllergyRead);
         group.MapPost("/allergies", AddAllergyAsync).RequireAuthorization(AuthorizationPolicies.AllergyManage);
         group.MapPost("/allergies/{allergyId:guid}/verify", VerifyAllergyAsync).RequireAuthorization(AuthorizationPolicies.AllergyVerify);
-        group.MapPost("/allergies/{allergyId:guid}/entered-in-error", EnterAllergyInErrorAsync).RequireAuthorization(AuthorizationPolicies.AllergyManage);
+        group.MapPost("/allergies/{allergyId:guid}/entered-in-error", EnterAllergyInErrorAsync).RequireAuthorization(AuthorizationPolicies.AllergyManage);\n        group.MapGet("/allergy-reconciliation", ListAllergyReconciliationsAsync).RequireAuthorization(AuthorizationPolicies.AllergyRead);\n        group.MapPost("/allergy-reconciliation", CreateAllergyReconciliationAsync).RequireAuthorization(AuthorizationPolicies.AllergyManage);\n        group.MapPost("/allergy-reconciliation/{reconciliationId:guid}/review", ReviewAllergyReconciliationAsync).RequireAuthorization(AuthorizationPolicies.AllergyVerify);
         group.MapGet("/medication-reconciliation", ListReconciliationsAsync).RequireAuthorization(AuthorizationPolicies.MedicationReconcile);
         group.MapPost("/medication-reconciliation", CreateReconciliationAsync).RequireAuthorization(AuthorizationPolicies.MedicationReconcile);
         group.MapPost("/medication-reconciliation/{reconciliationId:guid}/review", ReviewReconciliationAsync).RequireAuthorization(AuthorizationPolicies.MedicationReconcile);
@@ -65,6 +65,12 @@ public static class PatientMedicationSafetyEndpoints
         x.Reaction, x.SeverityCode, x.ClinicalStatusCode, x.VerificationStatusCode,
         x.SourceCode, x.RecordedByIdentityId, x.VerifiedByIdentityId,
         x.OnsetAtUtc, x.RecordedAtUtc, x.VerifiedAtUtc
+    };
+
+    private static object Map(PatientAllergyReconciliation x) => new
+    {
+        x.Id, x.PatientId, x.StatusCode, x.SourceCode, x.SourceReference, x.Notes,
+        x.RecordedByIdentityId, x.ReviewedByIdentityId, x.RecordedAtUtc, x.ReviewedAtUtc, x.Version
     };
 
     private static object Map(PatientMedicationReconciliation x) => new
@@ -145,6 +151,60 @@ public static class PatientMedicationSafetyEndpoints
         catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
         await AddAuditAsync(http, db, organizationId, actor.Value, "PATIENT_ALLERGY_ENTERED_IN_ERROR",
             "PatientAllergyStatement", row.Id, ct);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(Map(row));
+    }
+
+    private static async Task<IResult> ListAllergyReconciliationsAsync(Guid organizationId, Guid patientId,
+        HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        if (!await PatientExistsAsync(organizationId, patientId, branch, db, ct)) return Results.NotFound();
+        var rows = await db.PatientAllergyReconciliations.AsNoTracking().Where(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId)
+            .OrderByDescending(x => x.RecordedAtUtc).Take(50).ToListAsync(ct);
+        return Results.Ok(new { items = rows.Select(Map), currentStatus = rows.FirstOrDefault()?.StatusCode ?? "UNKNOWN" });
+    }
+
+    private static async Task<IResult> CreateAllergyReconciliationAsync(Guid organizationId, Guid patientId,
+        CreateAllergyReconciliationRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        if (!await PatientExistsAsync(organizationId, patientId, branch, db, ct)) return Results.NotFound();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        try
+        {
+            var row = new PatientAllergyReconciliation(organizationId, branch, patientId, actor.Value,
+                request.SourceCode, request.SourceReference, request.Notes);
+            db.PatientAllergyReconciliations.Add(row);
+            await AddAuditAsync(http, db, organizationId, actor.Value, "PATIENT_ALLERGY_RECONCILIATION_CREATED",
+                "PatientAllergyReconciliation", row.Id, ct);
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/v1/organizations/{organizationId}/patients/{patientId}/allergy-reconciliation/{row.Id}", Map(row));
+        }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["allergyReconciliation"] = [ex.Message] }); }
+    }
+
+    private static async Task<IResult> ReviewAllergyReconciliationAsync(Guid organizationId, Guid patientId,
+        Guid reconciliationId, ReviewAllergyReconciliationRequest request, HttpContext http,
+        VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        var row = await db.PatientAllergyReconciliations.SingleOrDefaultAsync(x => x.Id == reconciliationId &&
+            x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId, ct);
+        if (row is null) return Results.NotFound();
+        var hasVerifiedActiveAllergy = await db.PatientAllergyStatements.AnyAsync(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == patientId &&
+            x.VerificationStatusCode == AllergyVerificationStatuses.Verified &&
+            x.ClinicalStatusCode == AllergyClinicalStatuses.Active, ct);
+        try { row.Review(actor.Value, request.DecisionCode, hasVerifiedActiveAllergy); }
+        catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["decisionCode"] = [ex.Message] }); }
+        await AddAuditAsync(http, db, organizationId, actor.Value, "PATIENT_ALLERGY_RECONCILIATION_REVIEWED",
+            "PatientAllergyReconciliation", row.Id, ct);
         await db.SaveChangesAsync(ct);
         return Results.Ok(Map(row));
     }

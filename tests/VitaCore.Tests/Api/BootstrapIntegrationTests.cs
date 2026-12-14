@@ -756,6 +756,47 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             await db.SaveChangesAsync();
         }
 
+        using var orderToReplace = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders", organizationId, branchId,
+            new { patientId = patient.Id, encounterId, orderNumber = "ORD-LAB-REPLACE-1",
+                categoryCode = "LABORATORY", display = "Complete blood count", priorityCode = "ROUTINE",
+                codeSystem = (string?)null, orderCode = (string?)null, indication = "Clinical follow-up",
+                instructions = (string?)null, departmentCode = "LAB", medicationDoseValue = (string?)null,
+                medicationDoseUnit = (string?)null, medicationRouteCode = (string?)null,
+                medicationFrequencyCode = (string?)null, medicationDuration = (string?)null,
+                medicationQuantity = (decimal?)null, medicationQuantityUnit = (string?)null });
+        orderToReplace.Headers.Add("Idempotency-Key", "lab-result-replace-source");
+        var sourceOrderResponse = await _client.SendAsync(orderToReplace);
+        Assert.Equal(HttpStatusCode.Created, sourceOrderResponse.StatusCode);
+        var sourceOrder = await sourceOrderResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var sourceOrderId = sourceOrder.GetProperty("id").GetGuid();
+
+        using var replaceOrder = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{sourceOrderId}/replace", organizationId, branchId,
+            new { orderNumber = "ORD-LAB-REPLACE-2", reason = "Corrected order specification." });
+        replaceOrder.Headers.Add("Idempotency-Key", "lab-result-replace-request-1");
+        var replacementOrderResponse = await _client.SendAsync(replaceOrder);
+        Assert.Equal(HttpStatusCode.Created, replacementOrderResponse.StatusCode);
+        var replacementOrder = await replacementOrderResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var replacementOrderId = replacementOrder.GetProperty("id").GetGuid();
+        Assert.Equal(sourceOrderId, replacementOrder.GetProperty("supersedesOrderId").GetGuid());
+        Assert.Equal("Corrected order specification.", replacementOrder.GetProperty("replacementReason").GetString());
+
+        using var getReplacedOrder = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/orders/{sourceOrderId}", organizationId, branchId);
+        var replacedOrderResponse = await _client.SendAsync(getReplacedOrder);
+        var replacedOrder = await replacedOrderResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("CANCELLED", replacedOrder.GetProperty("order").GetProperty("statusCode").GetString());
+
+        using var replayReplacement = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{sourceOrderId}/replace", organizationId, branchId,
+            new { orderNumber = "ORD-LAB-REPLACE-2", reason = "Corrected order specification." });
+        replayReplacement.Headers.Add("Idempotency-Key", "lab-result-replace-request-1");
+        var replayResponse = await _client.SendAsync(replayReplacement);
+        Assert.Equal(HttpStatusCode.OK, replayResponse.StatusCode);
+        var replayedOrder = await replayResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(replacementOrderId, replayedOrder.GetProperty("id").GetGuid());
+
         using var createOrder = CreatePatientRequest(HttpMethod.Post,
             $"/api/v1/organizations/{organizationId}/orders", organizationId, branchId,
             new { patientId = patient.Id, encounterId, orderNumber = "ORD-LAB-RESULT-1",

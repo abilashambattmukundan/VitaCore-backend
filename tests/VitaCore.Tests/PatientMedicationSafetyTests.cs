@@ -76,11 +76,25 @@ public sealed class PatientMedicationSafetyTests
         Assert.Null(record.ReviewedByIdentityId);
 
         var reviewer = Guid.NewGuid();
-        record.Review(reviewer);
-        Assert.Equal(MedicationReconciliationStatuses.Reviewed, record.StatusCode);
+        record.Review(reviewer, MedicationReconciliationStatuses.ReviewedNoCurrentMedication, false);
+        Assert.Equal(MedicationReconciliationStatuses.ReviewedNoCurrentMedication, record.StatusCode);
         Assert.Equal(reviewer, record.ReviewedByIdentityId);
         Assert.Equal(2, record.Version);
-        Assert.Throws<InvalidOperationException>(() => record.Review(Guid.NewGuid()));
+        Assert.Throws<InvalidOperationException>(() => record.Review(Guid.NewGuid(), MedicationReconciliationStatuses.MedicationsRecorded, true));
+    }
+
+    [Fact]
+    public void Medication_reconciliation_cannot_record_no_current_medication_when_current_statements_exist()
+    {
+        var record = new PatientMedicationReconciliation(_organizationId, _branchId, _patientId,
+            _recorderId, MedicationReconciliationStatuses.ReconciliationRequired,
+            "PATIENT_INTERVIEW", null, null);
+        Assert.Throws<InvalidOperationException>(() => record.Review(Guid.NewGuid(),
+            MedicationReconciliationStatuses.ReviewedNoCurrentMedication, true));
+        Assert.Throws<InvalidOperationException>(() => record.Review(Guid.NewGuid(),
+            MedicationReconciliationStatuses.MedicationsRecorded, false));
+        record.Review(Guid.NewGuid(), MedicationReconciliationStatuses.MedicationsRecorded, true);
+        Assert.Equal(MedicationReconciliationStatuses.MedicationsRecorded, record.StatusCode);
     }
 
     [Fact]

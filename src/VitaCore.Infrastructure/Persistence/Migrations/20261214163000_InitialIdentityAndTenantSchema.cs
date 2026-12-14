@@ -61,7 +61,7 @@ public sealed class InitialIdentityAndTenantSchema : Migration
                 "Id" uuid NOT NULL, "CreatedAtUtc" timestamp with time zone NOT NULL, "UpdatedAtUtc" timestamp with time zone NULL,
                 "ExternalIdentityId" uuid NOT NULL, "OrganizationId" uuid NOT NULL, "RoleId" uuid NOT NULL, "IsActive" boolean NOT NULL,
                 CONSTRAINT "PK_organization_memberships" PRIMARY KEY ("Id"),
-                CONSTRAINT "FK_organization_memberships_external_identities_ExternalIdentityId" FOREIGN KEY ("ExternalIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
+                CONSTRAINT "FK_organization_memberships_external_identities_ExternalIdenti~" FOREIGN KEY ("ExternalIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
                 CONSTRAINT "FK_organization_memberships_organizations_OrganizationId" FOREIGN KEY ("OrganizationId") REFERENCES "vitacore"."organizations" ("Id") ON DELETE RESTRICT,
                 CONSTRAINT "FK_organization_memberships_roles_RoleId" FOREIGN KEY ("RoleId") REFERENCES "vitacore"."roles" ("Id") ON DELETE RESTRICT);
             CREATE UNIQUE INDEX "IX_organization_memberships_ExternalIdentityId_OrganizationId" ON "vitacore"."organization_memberships" ("ExternalIdentityId", "OrganizationId");
@@ -72,7 +72,7 @@ public sealed class InitialIdentityAndTenantSchema : Migration
                 "Id" uuid NOT NULL, "CreatedAtUtc" timestamp with time zone NOT NULL, "UpdatedAtUtc" timestamp with time zone NULL,
                 "OrganizationMembershipId" uuid NOT NULL, "BranchId" uuid NOT NULL, "IsActive" boolean NOT NULL,
                 CONSTRAINT "PK_branch_memberships" PRIMARY KEY ("Id"),
-                CONSTRAINT "FK_branch_memberships_organization_memberships_OrganizationMembershipId" FOREIGN KEY ("OrganizationMembershipId") REFERENCES "vitacore"."organization_memberships" ("Id") ON DELETE RESTRICT,
+                CONSTRAINT "FK_branch_memberships_organization_memberships_OrganizationMem~" FOREIGN KEY ("OrganizationMembershipId") REFERENCES "vitacore"."organization_memberships" ("Id") ON DELETE RESTRICT,
                 CONSTRAINT "FK_branch_memberships_branches_BranchId" FOREIGN KEY ("BranchId") REFERENCES "vitacore"."branches" ("Id") ON DELETE RESTRICT);
             CREATE UNIQUE INDEX "IX_branch_memberships_OrganizationMembershipId_BranchId" ON "vitacore"."branch_memberships" ("OrganizationMembershipId", "BranchId");
             CREATE INDEX "IX_branch_memberships_BranchId" ON "vitacore"."branch_memberships" ("BranchId");

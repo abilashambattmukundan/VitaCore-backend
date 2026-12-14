@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using VitaCore.Infrastructure.Persistence;
+using VitaCore.Api.Endpoints;
 
 namespace VitaCore.Tests.Api;
 

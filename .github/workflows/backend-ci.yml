@@ -20,3 +20,9 @@ jobs:
         run: dotnet build VitaCore.sln --configuration Release --no-restore
       - name: Test
         run: dotnet test VitaCore.sln --configuration Release --no-build --logger "trx;LogFileName=vitacore-tests.trx"
+      - name: Install EF Core CLI
+        run: dotnet tool install --global dotnet-ef --version 10.0.16
+      - name: Validate migration discovery
+        run: dotnet ef migrations list --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj
+      - name: Validate idempotent migration script
+        run: dotnet ef migrations script --idempotent --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj --output /tmp/vitacore-migrations.sql

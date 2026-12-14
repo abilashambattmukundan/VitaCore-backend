@@ -33,6 +33,19 @@ The first administrator can be provisioned through `POST /api/v1/platform/bootst
 
 The caller's validated `tid` + `oid` claims become both the first global `PLATFORM_OWNER` and the first organization administrator. Provisioning creates the first organization, branch, role, baseline permissions, memberships, platform operator record and audit event in one serializable transaction. Immediately set `Bootstrap:Enabled=false` and remove the one-time key after successful provisioning. Never commit the key or expose the endpoint publicly while enabled.
 
+## Database migrations
+
+The initial PostgreSQL schema is tracked as an EF Core migration and model snapshot. Review it before applying:
+
+```bash
+dotnet tool install --global dotnet-ef --version 10.0.16
+dotnet ef migrations list --project src/VitaCore.Infrastructure --startup-project src/VitaCore.Api
+dotnet ef migrations script --idempotent --project src/VitaCore.Infrastructure --startup-project src/VitaCore.Api --output vitacore-migrations.sql
+dotnet ef database update --project src/VitaCore.Infrastructure --startup-project src/VitaCore.Api
+```
+
+Do not apply the migration to a shared or production database until the generated SQL has been reviewed and a PostgreSQL integration-test environment has passed. The application does not automatically migrate databases at startup.
+
 ## Platform administration
 
 Only an active global `PLATFORM_OWNER` can call:
@@ -62,10 +75,6 @@ dotnet restore VitaCore.sln
 dotnet build VitaCore.sln
 dotnet test VitaCore.sln
 ```
-
-## Database migrations
-
-Migrations are not generated in this initial slice. Review the model and deployment migration strategy, then create and review the first EF Core migration before applying it to any shared database.
 
 ## Health and identity endpoints
 

@@ -12,6 +12,7 @@ builder.Services.AddScoped<ICurrentUserContext,HttpCurrentUserContext>();
 builder.Services.AddScoped<ICurrentAccessResolver,CurrentAccessResolver>();
 builder.Services.AddDbContext<VitaCoreDbContext>(options=>options.UseNpgsql(builder.Configuration.GetConnectionString("VitaCore")));
 builder.Services.AddVitaCorePolicies();
+builder.Services.AddPlatformPolicies();
 var authority=builder.Configuration["Authentication:Authority"]; var audience=builder.Configuration["Authentication:Audience"];
 if(!string.IsNullOrWhiteSpace(authority)&&!string.IsNullOrWhiteSpace(audience))
 {
@@ -26,5 +27,5 @@ app.UseExceptionHandler(); if(origins.Length>0)app.UseCors(); app.UseAuthenticat
 if(app.Environment.IsDevelopment())app.MapOpenApi();
 app.MapGet("/health/live",()=>Results.Ok(new{status="Healthy"})).AllowAnonymous();
 app.MapGet("/health/ready",async(VitaCoreDbContext db,CancellationToken ct)=>await db.Database.CanConnectAsync(ct)?Results.Ok(new{status="Ready"}):Results.Problem(statusCode:503,title:"Database unavailable.")).AllowAnonymous();
-app.MapIdentityEndpoints(); app.MapPlatformBootstrapEndpoints(); app.MapOrganizationUserEndpoints(); app.Run();
+app.MapIdentityEndpoints(); app.MapPlatformBootstrapEndpoints(); app.MapOrganizationUserEndpoints(); app.MapPlatformAdministrationEndpoints(); app.Run();
 public partial class Program { }

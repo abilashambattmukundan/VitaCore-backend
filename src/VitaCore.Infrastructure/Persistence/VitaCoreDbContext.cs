@@ -13,6 +13,7 @@ public sealed class VitaCoreDbContext(DbContextOptions<VitaCoreDbContext> option
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<OrganizationMembership> OrganizationMemberships => Set<OrganizationMembership>();
     public DbSet<BranchMembership> BranchMemberships => Set<BranchMembership>();
+    public DbSet<PlatformOperator> PlatformOperators => Set<PlatformOperator>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     protected override void OnModelCreating(ModelBuilder m)
     {
@@ -25,6 +26,7 @@ public sealed class VitaCoreDbContext(DbContextOptions<VitaCoreDbContext> option
         m.Entity<RolePermission>(b=>{b.ToTable("role_permissions");b.HasKey(x=>new{x.RoleId,x.PermissionId});b.HasOne<Role>().WithMany().HasForeignKey(x=>x.RoleId).OnDelete(DeleteBehavior.Cascade);b.HasOne<Permission>().WithMany().HasForeignKey(x=>x.PermissionId).OnDelete(DeleteBehavior.Restrict);});
         m.Entity<OrganizationMembership>(b=>{b.ToTable("organization_memberships");b.HasKey(x=>x.Id);b.HasIndex(x=>new{x.ExternalIdentityId,x.OrganizationId}).IsUnique();b.HasOne<ExternalIdentity>().WithMany().HasForeignKey(x=>x.ExternalIdentityId).OnDelete(DeleteBehavior.Restrict);b.HasOne<Organization>().WithMany().HasForeignKey(x=>x.OrganizationId).OnDelete(DeleteBehavior.Restrict);b.HasOne<Role>().WithMany().HasForeignKey(x=>x.RoleId).OnDelete(DeleteBehavior.Restrict);});
         m.Entity<BranchMembership>(b=>{b.ToTable("branch_memberships");b.HasKey(x=>x.Id);b.HasIndex(x=>new{x.OrganizationMembershipId,x.BranchId}).IsUnique();b.HasOne<OrganizationMembership>().WithMany().HasForeignKey(x=>x.OrganizationMembershipId).OnDelete(DeleteBehavior.Restrict);b.HasOne<Branch>().WithMany().HasForeignKey(x=>x.BranchId).OnDelete(DeleteBehavior.Restrict);});
+        m.Entity<PlatformOperator>(b=>{b.ToTable("platform_operators");b.HasKey(x=>x.Id);b.Property(x=>x.IssuerTenantId).HasMaxLength(128).IsRequired();b.Property(x=>x.SubjectObjectId).HasMaxLength(128).IsRequired();b.Property(x=>x.RoleCode).HasMaxLength(60).IsRequired();b.HasIndex(x=>new{x.IssuerTenantId,x.SubjectObjectId}).IsUnique();});
         m.Entity<AuditEvent>(b=>{b.ToTable("audit_events");b.HasKey(x=>x.Id);b.Property(x=>x.Action).HasMaxLength(120).IsRequired();b.Property(x=>x.ResourceType).HasMaxLength(120).IsRequired();b.Property(x=>x.ResourceId).HasMaxLength(160);b.Property(x=>x.Outcome).HasMaxLength(40).IsRequired();b.Property(x=>x.CorrelationId).HasMaxLength(100);b.HasIndex(x=>new{x.OrganizationId,x.CreatedAtUtc});b.HasIndex(x=>x.ActorIdentityId);});
     }
 }

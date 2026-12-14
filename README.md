@@ -5,15 +5,16 @@ Configurable healthcare platform backend built with .NET 10, PostgreSQL and Clea
 ## Current foundation
 
 - Clean Architecture solution split into Domain, Application, Infrastructure and API projects.
-- PostgreSQL / EF Core persistence model for organizations, branches, external identities, roles, permissions, organization memberships, branch memberships and audit events.
+- PostgreSQL / EF Core persistence model for organizations, branches, external identities, tenant roles, permissions, organization memberships, branch memberships, global platform operators and audit events.
 - OIDC/JWT bearer validation configuration with no development token bypass.
 - Server-side membership resolution using validated `tid` + `oid` claims; email is never an authorization key.
-- One-time guarded first-tenant provisioning with a bootstrap secret.
+- Guarded first-time bootstrap provisions the first global platform owner and organization administrator using a one-time secret.
 - Organization user administration: list users/roles, create memberships, activate/deactivate, change role, grant/revoke branch access.
 - Explicit server-side user-read and user-management permission policies.
+- Platform-owner-only organization listing and tenant activation/suspension operations.
 - Audit events for administrative mutations.
 - `GET /api/v1/identity/me`, liveness/readiness endpoints and development OpenAPI.
-- Docker Compose PostgreSQL, environment template, initial domain tests and GitHub Actions validation.
+- Docker Compose PostgreSQL, environment template, domain lifecycle tests and GitHub Actions validation.
 
 ## Important boundaries
 

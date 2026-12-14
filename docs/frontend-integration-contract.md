@@ -1,4 +1,4 @@
-# Frontend integration contract — identity and user administration
+# Frontend integration contract — identity and administration
 
 Base URL: `/api/v1` (same-origin deployment is recommended).
 
@@ -16,20 +16,17 @@ Unknown or unauthorized selectors return 403. Client state is not proof of acces
 
 ## First-time tenant bootstrap
 
-`POST /api/v1/platform/bootstrap` is available only while `Bootstrap:Enabled=true`, with a valid authenticated OIDC subject and the configured one-time key in `X-VitaCore-Bootstrap-Key`. It succeeds only when no organization exists. The authenticated caller becomes the first organization administrator and the initial organization, branch, role, permission links, memberships and audit event are written in a serializable transaction. Disable the setting and remove the key immediately after successful provisioning. Do not call this from a public self-service registration flow.
+`POST /api/v1/platform/bootstrap` is available only while `Bootstrap:Enabled=true`, with a valid authenticated OIDC subject and the configured one-time key in `X-VitaCore-Bootstrap-Key`. It succeeds only when no organization exists. The authenticated caller becomes both the first global platform owner and first organization administrator. The initial organization, branch, role, permission links, memberships, platform operator record and audit event are written in a serializable transaction. Disable the setting and remove the key immediately after successful provisioning.
 
-Request:
+## Platform administration
 
-```json
-{
-  "organizationName": "Example Hospital",
-  "organizationSlug": "example-hospital",
-  "branchName": "Main",
-  "branchCode": "MAIN"
-}
-```
+Only an active global `PLATFORM_OWNER` can call:
+- `GET /platform/organizations` — list tenants.
+- `PATCH /platform/organizations/{organizationId}/status` with `{"isActive":true|false}` — activate or suspend a tenant.
 
-## `GET /api/v1/identity/me`
+Platform operator access is independent of tenant membership. Platform tenant status changes are audited.
+
+## `GET /identity/me`
 
 Requires a validated bearer token with `tid` and `oid` claims and an active local VitaCore membership. Returns effective organizations, roles, permissions and branch access.
 

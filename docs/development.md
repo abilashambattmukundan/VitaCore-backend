@@ -23,17 +23,25 @@ Authentication__Audience="api://<api-client-id>"
 
 JWT bearer validation is registered only when both authentication values are configured. Use a real test tenant and API registration; do not add test bypasses or hard-coded tokens.
 
-## First tenant provisioning
+## First tenant and platform-owner provisioning
 
-The first organization administrator can be created through `POST /api/v1/platform/bootstrap` only when:
+The first administrator can be provisioned through `POST /api/v1/platform/bootstrap` only when:
 - A valid OIDC access token is supplied.
 - `Bootstrap:Enabled` is explicitly true.
 - A one-time random key of at least 32 characters is supplied in `X-VitaCore-Bootstrap-Key`.
 - No organization exists yet.
 
-The caller's validated `tid` + `oid` claims become the initial organization administrator identity. Provisioning creates the first organization, branch, role, baseline permissions, membership and audit event in one serializable transaction. Immediately set `Bootstrap:Enabled=false` and remove the one-time key after successful provisioning. Never commit the key or expose the endpoint publicly while enabled.
+The caller's validated `tid` + `oid` claims become both the first global `PLATFORM_OWNER` and the first organization administrator. Provisioning creates the first organization, branch, role, baseline permissions, memberships, platform operator record and audit event in one serializable transaction. Immediately set `Bootstrap:Enabled=false` and remove the one-time key after successful provisioning. Never commit the key or expose the endpoint publicly while enabled.
 
-## User and branch administration
+## Platform administration
+
+Only an active global `PLATFORM_OWNER` can call:
+- `GET /api/v1/platform/organizations` — list tenants.
+- `PATCH /api/v1/platform/organizations/{organizationId}/status` — activate or suspend a tenant.
+
+Tenant status changes are audited. Platform operator identity is separate from tenant membership and role.
+
+## Organization user and branch administration
 
 All endpoints require a validated user, an active membership, an explicit `X-Organization-Id` selector and server-resolved permissions.
 
@@ -59,7 +67,7 @@ dotnet test VitaCore.sln
 
 Migrations are not generated in this initial slice. Review the model and deployment migration strategy, then create and review the first EF Core migration before applying it to any shared database.
 
-## Endpoints
+## Health and identity endpoints
 
 - `GET /health/live` — process liveness.
 - `GET /health/ready` — PostgreSQL connectivity readiness.

@@ -43,16 +43,17 @@ public static class PlatformBootstrapEndpoints
         var branch=new Branch(organization.Id,request.BranchName,request.BranchCode);
         var identity=new ExternalIdentity(tenantId,subjectId,http.User.FindFirstValue("name"),http.User.FindFirstValue("preferred_username")??http.User.FindFirstValue("email"));
         var role=new Role(organization.Id,"ORGANIZATION_ADMIN","Organization Administrator");
+        var platformOperator=new PlatformOperator(tenantId,subjectId);
         var permissionEntities=Permissions.Select(x=>new Permission(x.Code,x.Description)).ToArray();
         var membership=new OrganizationMembership(identity.Id,organization.Id,role.Id);
         var branchMembership=new BranchMembership(membership.Id,branch.Id);
-        db.Organizations.Add(organization); db.Branches.Add(branch); db.ExternalIdentities.Add(identity); db.Roles.Add(role);
+        db.Organizations.Add(organization); db.Branches.Add(branch); db.ExternalIdentities.Add(identity); db.Roles.Add(role); db.PlatformOperators.Add(platformOperator);
         db.Permissions.AddRange(permissionEntities);
         db.RolePermissions.AddRange(permissionEntities.Select(x=>new RolePermission(role.Id,x.Id)));
         db.OrganizationMemberships.Add(membership); db.BranchMemberships.Add(branchMembership);
-        db.AuditEvents.Add(new AuditEvent(identity.Id,organization.Id,"TENANT_BOOTSTRAPPED","Organization",organization.Id.ToString(),"SUCCESS",http.TraceIdentifier));
+        db.AuditEvents.Add(new AuditEvent(identity.Id,organization.Id,"PLATFORM_OWNER_AND_TENANT_BOOTSTRAPPED","Organization",organization.Id.ToString(),"SUCCESS",http.TraceIdentifier));
         await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
-        return Results.Created("/api/v1/identity/me",new{organizationId=organization.Id,branchId=branch.Id,role="ORGANIZATION_ADMIN",message="Initial tenant and administrator provisioned. Disable Bootstrap:Enabled and remove the one-time key immediately."});
+        return Results.Created("/api/v1/identity/me",new{organizationId=organization.Id,branchId=branch.Id,role="ORGANIZATION_ADMIN",platformRole="PLATFORM_OWNER",message="Initial platform owner and tenant administrator provisioned. Disable Bootstrap:Enabled and remove the one-time key immediately."});
     }
     private static bool FixedTimeEquals(string expected,string? supplied)
     {

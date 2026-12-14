@@ -793,6 +793,43 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(HttpStatusCode.OK, currentOrderResponse.StatusCode);
         var currentOrder = await currentOrderResponse.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(amendmentId.ToString(), currentOrder.GetProperty("order").GetProperty("resultReference").GetString());
+
+        using var enterInError = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{amendmentId}/enter-in-error",
+            organizationId, branchId, new { reason = "The result was linked to the wrong patient." });
+        Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(enterInError)).StatusCode);
+
+        using var reopenedOrderRequest = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}", organizationId, branchId);
+        var reopenedOrderResponse = await _client.SendAsync(reopenedOrderRequest);
+        Assert.Equal(HttpStatusCode.OK, reopenedOrderResponse.StatusCode);
+        var reopenedOrder = await reopenedOrderResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("IN_PROGRESS", reopenedOrder.GetProperty("order").GetProperty("statusCode").GetString());
+        Assert.Null(reopenedOrder.GetProperty("order").GetProperty("resultReference").GetString());
+
+        using var replacementResult = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/results", organizationId, branchId,
+            new { resultTypeCode = "VALUE", statusCode = "FINAL", display = "Haemoglobin",
+                resultCode = "HGB", value = "14.0", unit = "g/dL", interpretationCode = "NORMAL",
+                summary = "Replacement result after correction.", sourceCode = "MANUAL",
+                sourceReference = (string?)null, observedAtUtc = DateTimeOffset.UtcNow });
+        var replacementResponse = await _client.SendAsync(replacementResult);
+        Assert.Equal(HttpStatusCode.Created, replacementResponse.StatusCode);
+        var replacement = await replacementResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var replacementId = replacement.GetProperty("id").GetGuid();
+
+        using var completeReplacement = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/complete", organizationId, branchId,
+            new { resultReference = replacementId.ToString(), reason = (string?)null });
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(completeReplacement)).StatusCode);
+
+        using var finalOrderRequest = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}", organizationId, branchId);
+        var finalOrderResponse = await _client.SendAsync(finalOrderRequest);
+        Assert.Equal(HttpStatusCode.OK, finalOrderResponse.StatusCode);
+        var finalOrder = await finalOrderResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("COMPLETED", finalOrder.GetProperty("order").GetProperty("statusCode").GetString());
+        Assert.Equal(replacementId.ToString(), finalOrder.GetProperty("order").GetProperty("resultReference").GetString());
     }
 
     private static HttpRequestMessage CreatePatientRequest(

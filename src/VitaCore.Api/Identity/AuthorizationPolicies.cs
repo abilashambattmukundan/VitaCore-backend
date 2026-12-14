@@ -11,6 +11,9 @@ public static class AuthorizationPolicies
     public const string UserManage = "identity.user.manage";
     public const string PatientRead = "patient.read";
     public const string PatientManage = "patient.manage";
+    public const string FamilyManage = "patient.family.manage";
+    public const string RepresentativeManage = "patient.representative.manage";
+    public const string InsuranceManage = "insurance.manage";
 
     public static void AddVitaCorePolicies(this IServiceCollection services)
     {

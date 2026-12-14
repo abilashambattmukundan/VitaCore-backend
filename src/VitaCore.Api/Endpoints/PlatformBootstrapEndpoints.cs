@@ -18,6 +18,9 @@ public static class PlatformBootstrapEndpoints
         ("ORGANIZATION.MANAGE","Manage organization configuration."),
         ("PATIENT.READ","Read patient records."),
         ("PATIENT.MANAGE","Manage patient records."),
+        ("PATIENT.FAMILY_MANAGE","Create patient families and manage family membership."),
+        ("PATIENT.REPRESENTATIVE_MANAGE","Grant and revoke explicit patient representative authority."),
+        ("INSURANCE.MANAGE","Manage patient and family insurance coverage references."),
         ("CLINICAL.READ","Read clinical records."),
         ("CLINICAL.MANAGE","Manage clinical workflows."),
         

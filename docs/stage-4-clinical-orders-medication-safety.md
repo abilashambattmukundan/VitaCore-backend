@@ -1,7 +1,23 @@
 # Stage 4 — Clinical Orders, Medication Safety and Department Integration
 
 ## Status
-Planning contract only. Stage 4 implementation is not complete. Stage 3 encounter/EMR foundations remain the baseline. This document is not a validated clinical protocol or clearance for live care.
+IN PROGRESS — the first order-lifecycle slice is implemented on the backend and connected to the encounter workspace on the frontend. Stage 4 is not complete. Stage 3 encounter/EMR foundations remain the baseline. This document is not a validated clinical protocol or clearance for live care.
+
+### Implemented slice (CI validated)
+- Common clinical order aggregate for medication, laboratory, imaging, procedure, nursing and referral categories.
+- Draft creation, bounded branch-scoped listing/detail, idempotency key handling, department assignment, submit/accept/start/complete/reject/cancel lifecycle methods and immutable status events.
+- Organization/branch/patient/encounter ownership, server-side order permissions, audit events, optimistic version concurrency and a PostgreSQL migration.
+- Medication order submission requires a referenced passed safety assessment and explicit prescriber authorization. The public API deliberately returns a blocked/unavailable response because allergy reconciliation, prescriber credential verification and a governed medication safety service are not yet connected.
+- Encounter workspace has a typed order API provider and order composer/timeline. Diagnostic completion requires a result reference.
+- Backend CI passed: build, 28 tests, EF migration discovery, idempotent migration SQL and application of all migrations to disposable PostgreSQL 16. Frontend CI passed: tests, lint, typecheck and production build.
+
+### Remaining before Stage 4 closeout
+- Allergy statement/reconciliation model and patient medication reconciliation with provenance.
+- Prescriber credential/privilege verification and explicit medication safety assessment workflow.
+- Department-owned queues and assignment/acceptance/acknowledgement controls with department membership enforcement.
+- Result linkage, amendments/replacement orders, cancellation reason enforcement across all transitions, consent-purpose checks, concurrency and idempotency integration tests.
+- Frontend department queues, medication safety review screens and end-to-end API tests.
+- External pharmacy/LIS/PACS integrations remain out of scope until configured and independently validated.
 
 ## Goals
 1. Establish a common, auditable order lifecycle for medication, laboratory, imaging, procedure, nursing and referral requests.

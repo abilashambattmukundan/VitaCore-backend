@@ -50,6 +50,7 @@ public sealed class PatientFlowQueueEntry : Entity
         PriorityCode = PatientFlowQueuePriorities.Routine;
         StatusCode = PatientFlowQueueStatuses.Waiting;
         CheckedInAtUtc = checkedInAtUtc ?? DateTimeOffset.UtcNow;
+        TotalPausedSeconds = 0;
         Version = 1;
     }
 
@@ -70,12 +71,13 @@ public sealed class PatientFlowQueueEntry : Entity
     public DateTimeOffset? CompletedAtUtc { get; private set; }
     public DateTimeOffset? CancelledAtUtc { get; private set; }
     public DateTimeOffset? PausedAtUtc { get; private set; }
+    public int TotalPausedSeconds { get; private set; }
     public int Version { get; private set; }
 
     public void Call(DateTimeOffset? now = null)
     {
         RequireStatus(PatientFlowQueueStatuses.Waiting);
-        CalledAtUtc = now ?? DateTimeOffset.UtcNow;
+        CalledAtUtc ??= now ?? DateTimeOffset.UtcNow;
         Transition(PatientFlowQueueStatuses.Called, CalledAtUtc);
     }
 
@@ -104,8 +106,14 @@ public sealed class PatientFlowQueueEntry : Entity
     public void Resume(DateTimeOffset? now = null)
     {
         RequireStatus(PatientFlowQueueStatuses.Paused);
+        var resumedAt = now ?? DateTimeOffset.UtcNow;
+        if (CalledAtUtc is null && PausedAtUtc.HasValue)
+        {
+            var pausedSeconds = Math.Max(0, (int)(resumedAt - PausedAtUtc.Value).TotalSeconds);
+            TotalPausedSeconds = checked(TotalPausedSeconds + pausedSeconds);
+        }
         PausedAtUtc = null;
-        Transition(PatientFlowQueueStatuses.Waiting, now);
+        Transition(PatientFlowQueueStatuses.Waiting, resumedAt);
     }
 
     public void Cancel(string reason, DateTimeOffset? now = null)

@@ -12,7 +12,8 @@ public sealed record CreateAllergyStatementRequest(string SubstanceDisplay, stri
     string SourceCode, DateTimeOffset? OnsetAtUtc);
 public sealed record CreateAllergyReconciliationRequest(string SourceCode, string? SourceReference, string? Notes);
 public sealed record ReviewAllergyReconciliationRequest(string DecisionCode);
-public sealed record ReviewMedicationReconciliationRequest(string DecisionCode);\npublic sealed record CreateMedicationReconciliationRequest(string StatusCode, string SourceCode,
+public sealed record ReviewMedicationReconciliationRequest(string DecisionCode);
+public sealed record CreateMedicationReconciliationRequest(string StatusCode, string SourceCode,
     string? SourceReference, string? Notes);
 public sealed record CreateMedicationStatementRequest(string MedicationDisplay, string? MedicationCodeSystem,
     string? MedicationCode, string StatusCode, string SourceCode, string? Dose, string? Route,

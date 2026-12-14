@@ -31,6 +31,10 @@ public static class PlatformBootstrapEndpoints
         ("ORDER.CANCEL","Cancel clinical orders."),
         ("MEDICATION.SAFETY_REVIEW","Review medication safety assessments."),
         ("MEDICATION.AUTHORIZE","Authorize medication orders with verified prescriber privilege."),
+        ("ALLERGY.READ","Read patient allergy statements."),
+        ("ALLERGY.MANAGE","Record and correct patient allergy statements."),
+        ("ALLERGY.VERIFY","Verify patient allergy statements after clinical review."),
+        ("MEDICATION.RECONCILE","Record and review source-aware patient medication reconciliation."),
         
     ];
     public static IEndpointRouteBuilder MapPlatformBootstrapEndpoints(this IEndpointRouteBuilder endpoints)

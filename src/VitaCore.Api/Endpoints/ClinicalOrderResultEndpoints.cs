@@ -152,7 +152,6 @@ public static class ClinicalOrderResultEndpoints
             db.ClinicalOrderResults.Add(row);
             if (order.StatusCode == ClinicalOrderStatuses.Completed)
             {
-                var previousVersion = order.Version;
                 order.UpdateResultReference(actor.Value, row.Id.ToString());
                 db.ClinicalOrderStatusEvents.Add(new ClinicalOrderStatusEvent(organizationId, order.Id,
                     actor.Value, ClinicalOrderStatuses.Completed, ClinicalOrderStatuses.Completed,

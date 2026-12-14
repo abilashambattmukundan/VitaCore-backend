@@ -160,6 +160,9 @@ public sealed class ClinicalOrder : Entity
             (string.IsNullOrWhiteSpace(MedicationDoseValue) || string.IsNullOrWhiteSpace(MedicationDoseUnit) ||
              string.IsNullOrWhiteSpace(MedicationRouteCode) || string.IsNullOrWhiteSpace(MedicationFrequencyCode)))
             throw new InvalidOperationException("Medication dose, unit, route and frequency are required before submission.");
+        if (CategoryCode == ClinicalOrderCategories.Medication &&
+            (SafetyAssessmentStatusCode != "PASSED" || AuthorizedByIdentityId is null || AuthorizedAtUtc is null))
+            throw new InvalidOperationException("Medication safety review and explicit prescriber authorization are required before submission.");
         StatusCode = ClinicalOrderStatuses.Submitted;
         SubmittedAtUtc = now ?? DateTimeOffset.UtcNow;
         BumpVersion(SubmittedAtUtc);

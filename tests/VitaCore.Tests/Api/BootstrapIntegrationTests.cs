@@ -595,7 +595,8 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(HttpStatusCode.Created, (await _client.SendAsync(addStatement)).StatusCode);
 
         using var review = CreatePatientRequest(HttpMethod.Post,
-            patientPath + $"/medication-reconciliation/{reconciliationId}/review", organizationId, branchId);
+            patientPath + $"/medication-reconciliation/{reconciliationId}/review", organizationId, branchId,
+            new { decisionCode = "MEDICATIONS_RECORDED" });
         Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(review)).StatusCode);
 
         using var addAfterReview = CreatePatientRequest(HttpMethod.Post,

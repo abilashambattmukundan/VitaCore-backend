@@ -71,6 +71,10 @@ public static class AuthorizationPolicies
         options.AddPolicy(name, policy => policy.RequireAuthenticatedUser()
             .RequireAssertion(context => permissions.Any(permission => HasPermission(context, permission))));
 
+    private static void AddAll(AuthorizationOptions options, string name, params string[] permissions) =>
+        options.AddPolicy(name, policy => policy.RequireAuthenticatedUser()
+            .RequireAssertion(context => permissions.All(permission => HasPermission(context, permission))));
+
     private static bool HasPermission(AuthorizationHandlerContext context, string permission)
     {
         if (context.Resource is not HttpContext http ||

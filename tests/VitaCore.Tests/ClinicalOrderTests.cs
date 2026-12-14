@@ -1,4 +1,5 @@
 using VitaCore.Domain.Clinical;
+using Xunit;
 
 namespace VitaCore.Tests;
 

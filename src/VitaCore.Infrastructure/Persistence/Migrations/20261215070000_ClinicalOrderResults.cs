@@ -36,6 +36,7 @@ public sealed class ClinicalOrderResults : Migration
             );
             CREATE INDEX "IX_clinical_order_results_OrganizationId_BranchId_OrderId_RecordedAtUtc"
                 ON "vitacore"."clinical_order_results" ("OrganizationId","BranchId","OrderId","RecordedAtUtc");
+            CREATE INDEX "IX_clinical_order_results_OrderId" ON "vitacore"."clinical_order_results" ("OrderId");
             CREATE INDEX "IX_clinical_order_results_BranchId" ON "vitacore"."clinical_order_results" ("BranchId");
             CREATE INDEX "IX_clinical_order_results_PatientId" ON "vitacore"."clinical_order_results" ("PatientId");
             CREATE INDEX "IX_clinical_order_results_EncounterId" ON "vitacore"."clinical_order_results" ("EncounterId");

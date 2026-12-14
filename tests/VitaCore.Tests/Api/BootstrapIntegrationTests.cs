@@ -806,6 +806,23 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             new { resultReference = resultId.ToString(), reason = (string?)null });
         Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(complete)).StatusCode);
 
+        using var listAcknowledgements = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{resultId}/acknowledgements",
+            organizationId, branchId);
+        var acknowledgementsResponse = await _client.SendAsync(listAcknowledgements);
+        Assert.Equal(HttpStatusCode.OK, acknowledgementsResponse.StatusCode);
+        var acknowledgements = await acknowledgementsResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Empty(acknowledgements.EnumerateArray());
+
+        using var selfAcknowledge = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{resultId}/acknowledgements",
+            organizationId, branchId, new { note = "Receipt confirmed." });
+        var selfAcknowledgeResponse = await _client.SendAsync(selfAcknowledge);
+        Assert.Equal(HttpStatusCode.Conflict, selfAcknowledgeResponse.StatusCode);
+        var selfAcknowledgeBody = await selfAcknowledgeResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("RESULT_SELF_ACKNOWLEDGEMENT_BLOCKED",
+            selfAcknowledgeBody.GetProperty("code").GetString());
+
         using var amendResult = CreatePatientRequest(HttpMethod.Post,
             $"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{resultId}/amend",
             organizationId, branchId, new { resultTypeCode = "VALUE", display = "Haemoglobin",

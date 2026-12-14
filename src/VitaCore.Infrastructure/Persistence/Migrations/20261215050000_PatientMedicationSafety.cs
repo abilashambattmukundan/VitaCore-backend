@@ -36,6 +36,28 @@ public sealed class PatientMedicationSafety : Migration
             CREATE INDEX "IX_patient_allergy_statements_RecordedByIdentityId" ON "vitacore"."patient_allergy_statements" ("RecordedByIdentityId");
             CREATE INDEX "IX_patient_allergy_statements_VerifiedByIdentityId" ON "vitacore"."patient_allergy_statements" ("VerifiedByIdentityId");
 
+            CREATE TABLE "vitacore"."patient_allergy_reconciliations" (
+                "Id" uuid NOT NULL, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,
+                "OrganizationId" uuid NOT NULL, "BranchId" uuid NOT NULL, "PatientId" uuid NOT NULL,
+                "RecordedByIdentityId" uuid NOT NULL, "ReviewedByIdentityId" uuid NULL,
+                "StatusCode" varchar(40) NOT NULL, "SourceCode" varchar(40) NOT NULL,
+                "SourceReference" varchar(256) NULL, "Notes" varchar(2000) NULL,
+                "RecordedAtUtc" timestamptz NOT NULL, "ReviewedAtUtc" timestamptz NULL, "Version" integer NOT NULL,
+                CONSTRAINT "PK_patient_allergy_reconciliations" PRIMARY KEY ("Id"),
+                CONSTRAINT "FK_patient_allergy_reconciliations_patients" FOREIGN KEY ("PatientId") REFERENCES "vitacore"."patients" ("Id") ON DELETE RESTRICT,
+                CONSTRAINT "FK_patient_allergy_reconciliations_organizations" FOREIGN KEY ("OrganizationId") REFERENCES "vitacore"."organizations" ("Id") ON DELETE RESTRICT,
+                CONSTRAINT "FK_patient_allergy_reconciliations_branches" FOREIGN KEY ("BranchId") REFERENCES "vitacore"."branches" ("Id") ON DELETE RESTRICT,
+                CONSTRAINT "FK_patient_allergy_reconciliations_recorders" FOREIGN KEY ("RecordedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
+                CONSTRAINT "FK_patient_allergy_reconciliations_reviewers" FOREIGN KEY ("ReviewedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
+                CONSTRAINT "CK_patient_allergy_reconciliation_status" CHECK ("StatusCode" IN ('RECONCILIATION_REQUIRED','REVIEWED_NO_KNOWN_ALLERGIES','ALLERGIES_RECORDED')),
+                CONSTRAINT "CK_patient_allergy_reconciliation_version" CHECK ("Version" > 0)
+            );
+            CREATE INDEX "IX_patient_allergy_reconciliations_OrganizationId_BranchId_PatientId_RecordedAtUtc"
+                ON "vitacore"."patient_allergy_reconciliations" ("OrganizationId","BranchId","PatientId","RecordedAtUtc");
+            CREATE INDEX "IX_patient_allergy_reconciliations_PatientId" ON "vitacore"."patient_allergy_reconciliations" ("PatientId");
+            CREATE INDEX "IX_patient_allergy_reconciliations_RecordedByIdentityId" ON "vitacore"."patient_allergy_reconciliations" ("RecordedByIdentityId");
+            CREATE INDEX "IX_patient_allergy_reconciliations_ReviewedByIdentityId" ON "vitacore"."patient_allergy_reconciliations" ("ReviewedByIdentityId");
+
             CREATE TABLE "vitacore"."patient_medication_reconciliations" (
                 "Id" uuid NOT NULL, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,
                 "OrganizationId" uuid NOT NULL, "BranchId" uuid NOT NULL, "PatientId" uuid NOT NULL,
@@ -87,6 +109,7 @@ public sealed class PatientMedicationSafety : Migration
     {
         migrationBuilder.Sql("""
             DROP TABLE IF EXISTS "vitacore"."patient_medication_statements";
+            DROP TABLE IF EXISTS "vitacore"."patient_allergy_reconciliations";
             DROP TABLE IF EXISTS "vitacore"."patient_medication_reconciliations";
             DROP TABLE IF EXISTS "vitacore"."patient_allergy_statements";
             """);

@@ -2696,7 +2696,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("VitaCore.Domain.Admissions.PatientAdmissionEvent", b =>
                 {
-                    b.HasOne("VitaCore.Domain.Clinical.PatientAdmission", null).WithMany().HasForeignKey("AdmissionId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Admissions.PatientAdmission", null).WithMany().HasForeignKey("AdmissionId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ActorIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();

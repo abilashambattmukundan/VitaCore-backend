@@ -18,6 +18,7 @@ public static class ClinicalDepartmentEndpoints
             .WithTags("Clinical departments").RequireAuthorization();
         group.MapGet("", ListAsync).RequireAuthorization(AuthorizationPolicies.DepartmentRead);
         group.MapPost("", CreateAsync).RequireAuthorization(AuthorizationPolicies.DepartmentManage);
+        group.MapGet("/{departmentId:guid}/memberships", ListMembershipsAsync).RequireAuthorization(AuthorizationPolicies.DepartmentRead);
         group.MapPost("/{departmentId:guid}/memberships", GrantMembershipAsync)
             .RequireAuthorization(AuthorizationPolicies.DepartmentManage);
         group.MapDelete("/{departmentId:guid}/memberships/{membershipId:guid}", RevokeMembershipAsync)
@@ -88,6 +89,28 @@ public static class ClinicalDepartmentEndpoints
             return Results.Created($"/api/v1/organizations/{organizationId}/departments/{row.Id}", Map(row));
         }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["department"] = [ex.Message] }); }
+    }
+
+    private static async Task<IResult> ListMembershipsAsync(Guid organizationId, Guid departmentId,
+        HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        var departmentExists = await db.ClinicalDepartments.AnyAsync(x => x.Id == departmentId &&
+            x.OrganizationId == organizationId && x.BranchId == branch, ct);
+        if (!departmentExists) return Results.NotFound();
+        var rows = await db.ClinicalDepartmentMemberships.AsNoTracking().Where(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch && x.DepartmentId == departmentId)
+            .OrderBy(x => x.ExternalIdentityId).Take(500).Select(x => new
+            {
+                x.Id, x.DepartmentId, x.ExternalIdentityId, x.IsActive, x.GrantedByIdentityId,
+                x.GrantedAtUtc, x.RevokedByIdentityId, x.RevokedAtUtc
+            }).ToListAsync(ct);
+        await AddAuditAsync(http, db, organizationId, actor.Value, "CLINICAL_DEPARTMENT_MEMBERSHIPS_ACCESSED",
+            "ClinicalDepartment", departmentId, ct);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(rows);
     }
 
     private static async Task<IResult> GrantMembershipAsync(Guid organizationId, Guid departmentId,

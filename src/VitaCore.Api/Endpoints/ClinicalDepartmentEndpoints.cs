@@ -17,6 +17,7 @@ public static class ClinicalDepartmentEndpoints
         var group = endpoints.MapGroup("/api/v1/organizations/{organizationId:guid}/departments")
             .WithTags("Clinical departments").RequireAuthorization();
         group.MapGet("", ListAsync).RequireAuthorization(AuthorizationPolicies.DepartmentRead);
+        group.MapGet("/my", MyDepartmentsAsync).RequireAuthorization(AuthorizationPolicies.DepartmentQueueRead);
         group.MapPost("", CreateAsync).RequireAuthorization(AuthorizationPolicies.DepartmentManage);
         group.MapGet("/{departmentId:guid}/memberships", ListMembershipsAsync).RequireAuthorization(AuthorizationPolicies.DepartmentRead);
         group.MapPost("/{departmentId:guid}/memberships", GrantMembershipAsync)
@@ -65,6 +66,27 @@ public static class ClinicalDepartmentEndpoints
             .OrderBy(x => x.DepartmentCode).Take(200).ToListAsync(ct);
         await AddAuditAsync(http, db, organizationId, actor.Value, "CLINICAL_DEPARTMENTS_ACCESSED",
             "ClinicalDepartment", Guid.Empty, ct);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(rows.Select(Map));
+    }
+
+    private static async Task<IResult> MyDepartmentsAsync(Guid organizationId, HttpContext http,
+        VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        var rows = await (from membership in db.ClinicalDepartmentMemberships.AsNoTracking()
+                          join department in db.ClinicalDepartments.AsNoTracking()
+                              on membership.DepartmentId equals department.Id
+                          where membership.OrganizationId == organizationId && membership.BranchId == branch &&
+                              membership.ExternalIdentityId == actor.Value && membership.IsActive &&
+                              department.OrganizationId == organizationId && department.BranchId == branch &&
+                              department.IsActive
+                          orderby department.DepartmentCode
+                          select department).Take(200).ToListAsync(ct);
+        await AddAuditAsync(http, db, organizationId, actor.Value, "MY_CLINICAL_DEPARTMENTS_ACCESSED",
+            "ExternalIdentity", actor.Value, ct);
         await db.SaveChangesAsync(ct);
         return Results.Ok(rows.Select(Map));
     }

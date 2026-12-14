@@ -32,10 +32,10 @@ public sealed class IntegrationTestFactory : WebApplicationFactory<Program>
         {
             services.AddAuthentication(options =>
             {
-                options.DefaultAuthenticateScheme = IntegrationAuthHandler.Scheme;
-                options.DefaultChallengeScheme = IntegrationAuthHandler.Scheme;
-                options.DefaultScheme = IntegrationAuthHandler.Scheme;
-            }).AddScheme<AuthenticationSchemeOptions, IntegrationAuthHandler>(IntegrationAuthHandler.Scheme, _ => { });
+                options.DefaultAuthenticateScheme = IntegrationAuthHandler.SchemeName;
+                options.DefaultChallengeScheme = IntegrationAuthHandler.SchemeName;
+                options.DefaultScheme = IntegrationAuthHandler.SchemeName;
+            }).AddScheme<AuthenticationSchemeOptions, IntegrationAuthHandler>(IntegrationAuthHandler.SchemeName, _ => { });
         });
     }
 }
@@ -45,7 +45,7 @@ public sealed class IntegrationAuthHandler(
     ILoggerFactory logger,
     UrlEncoder encoder) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
-    public const string Scheme = "VitaCoreIntegration";
+    public const string SchemeName = "VitaCoreIntegration";
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (Request.Headers.ContainsKey("X-Test-Anonymous"))
@@ -58,8 +58,8 @@ public sealed class IntegrationAuthHandler(
             new Claim("name", "Integration Administrator"),
             new Claim("preferred_username", "integration@example.invalid")
         };
-        var identity = new ClaimsIdentity(claims, Scheme);
-        var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme);
+        var identity = new ClaimsIdentity(claims, SchemeName);
+        var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName);
         return Task.FromResult(AuthenticateResult.Success(ticket));
     }
 }

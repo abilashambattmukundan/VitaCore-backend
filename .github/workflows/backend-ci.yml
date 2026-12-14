@@ -22,7 +22,7 @@ jobs:
           --health-cmd "pg_isready -U postgres -d vitacore"
           --health-interval 5s
           --health-timeout 5s
-          --health-retries 10
+          --retries 10
     env:
       ConnectionStrings__VitaCore: Host=localhost;Port=5432;Database=vitacore;Username=postgres;Password=postgres
       VITACORE_TEST_CONNECTION: Host=localhost;Port=5432;Database=vitacore_tests;Username=postgres;Password=postgres

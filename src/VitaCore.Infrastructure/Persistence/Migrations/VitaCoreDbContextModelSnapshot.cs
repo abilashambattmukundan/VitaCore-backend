@@ -2600,7 +2600,6 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("WardId").HasColumnType("uuid");
                     b.HasKey("Id");
                     b.HasIndex("AdmittedByIdentityId");
-                    b.HasIndex("BedId");
                     b.HasIndex("BranchId");
                     b.HasIndex("DischargeRequestedByIdentityId");
                     b.HasIndex("DischargedByIdentityId");
@@ -2608,6 +2607,8 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("WardId");
                     b.HasIndex("OrganizationId", "AdmittedByIdentityId", "IdempotencyKey").IsUnique();
                     b.HasIndex("OrganizationId", "BranchId", "AdmissionNumber").IsUnique();
+                    b.HasIndex("BedId").IsUnique().HasFilter("\"StatusCode\" IN ('ADMITTED','DISCHARGE_PENDING')");
+                    b.HasIndex("OrganizationId", "BranchId", "PatientId").IsUnique().HasFilter("\"StatusCode\" IN ('ADMITTED','DISCHARGE_PENDING')");
                     b.HasIndex("OrganizationId", "BranchId", "PatientId", "StatusCode");
                     b.ToTable("patient_admissions", "vitacore", t =>
                         {

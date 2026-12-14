@@ -103,14 +103,11 @@ public static class ClinicalOrderResultEndpoints
             return Results.Conflict(new { message = "This order category does not accept a clinical result record." });
         if (!await IsDepartmentMemberAsync(organizationId, branch, order.DepartmentCode, actor.Value, db, ct))
             return Results.Forbid();
-        if (request.StatusCode == ClinicalOrderResultStatuses.Final)
-        {
-            var finalExists = await db.ClinicalOrderResults.AnyAsync(x => x.OrderId == orderId &&
-                x.OrganizationId == organizationId && x.BranchId == branch &&
-                (x.StatusCode == ClinicalOrderResultStatuses.Final || x.StatusCode == ClinicalOrderResultStatuses.Amended) &&
-                !db.ClinicalOrderResults.Any(next => next.SupersedesResultId == x.Id), ct);
-            if (finalExists) return Results.Conflict(new { message = "A current final result already exists. Use the amendment workflow." });
-        }
+        var finalExists = await db.ClinicalOrderResults.AnyAsync(x => x.OrderId == orderId &&
+            x.OrganizationId == organizationId && x.BranchId == branch &&
+            (x.StatusCode == ClinicalOrderResultStatuses.Final || x.StatusCode == ClinicalOrderResultStatuses.Amended) &&
+            !db.ClinicalOrderResults.Any(next => next.SupersedesResultId == x.Id), ct);
+        if (finalExists) return Results.Conflict(new { message = "A current final result already exists. Use the amendment workflow." });
         try
         {
             var row = new ClinicalOrderResult(organizationId, branch, order.PatientId, order.EncounterId,

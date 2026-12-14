@@ -650,6 +650,13 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<string>("ReplacementReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid?>("SupersedesOrderId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("SafetyAssessmentReference")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
@@ -694,6 +701,9 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("PatientId");
 
                     b.HasIndex("RequestedByIdentityId");
+
+                    b.HasIndex("SupersedesOrderId")
+                        .IsUnique();
 
                     b.HasIndex("OrganizationId", "OrderNumber")
                         .IsUnique();
@@ -2136,6 +2146,11 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("RequestedByIdentityId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("VitaCore.Domain.Clinical.ClinicalOrder", null)
+                        .WithMany()
+                        .HasForeignKey("SupersedesOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("VitaCore.Domain.Clinical.ClinicalOrderResult", b =>

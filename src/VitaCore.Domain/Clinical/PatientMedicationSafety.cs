@@ -50,6 +50,8 @@ public sealed class PatientAllergyStatement : Entity
         SubstanceDisplay = Required(substanceDisplay, 240, nameof(substanceDisplay));
         Reaction = Required(reaction, 1000, nameof(reaction));
         SeverityCode = Code(severityCode, 24, nameof(severityCode));
+        if (SeverityCode is not ("MILD" or "MODERATE" or "SEVERE" or "UNKNOWN"))
+            throw new ArgumentException("Unsupported allergy severity.");
         ClinicalStatusCode = Code(clinicalStatusCode, 24, nameof(clinicalStatusCode));
         if (ClinicalStatusCode is not (AllergyClinicalStatuses.Active or AllergyClinicalStatuses.Inactive or AllergyClinicalStatuses.Resolved))
             throw new ArgumentException("Unsupported allergy clinical status.");

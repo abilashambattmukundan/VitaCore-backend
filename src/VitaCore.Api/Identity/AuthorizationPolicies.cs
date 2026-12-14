@@ -29,6 +29,12 @@ public static class AuthorizationPolicies
                                              HasPermission(context, "PATIENT.MANAGE")));
             options.AddPolicy(PatientManage, policy => policy.RequireAuthenticatedUser()
                 .RequireAssertion(context => HasPermission(context, "PATIENT.MANAGE")));
+            options.AddPolicy(FamilyManage, policy => policy.RequireAuthenticatedUser()
+                .RequireAssertion(context => HasPermission(context, "PATIENT.FAMILY_MANAGE")));
+            options.AddPolicy(RepresentativeManage, policy => policy.RequireAuthenticatedUser()
+                .RequireAssertion(context => HasPermission(context, "PATIENT.REPRESENTATIVE_MANAGE")));
+            options.AddPolicy(InsuranceManage, policy => policy.RequireAuthenticatedUser()
+                .RequireAssertion(context => HasPermission(context, "INSURANCE.MANAGE")));
         });
     }
 

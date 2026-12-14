@@ -527,7 +527,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
                 scopeCode = "APPOINTMENT_AND_RECORD_ACCESS", expiresAtUtc = (DateTimeOffset?)null,
                 evidenceReference = "CONSENT-EVIDENCE-REP-01" });
         var response = await _client.SendAsync(grant);
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         var authorization = await response.Content.ReadFromJsonAsync<RepresentativeAuthorizationResponse>();
         Assert.NotNull(authorization);
 
@@ -569,7 +569,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             $"/api/v1/organizations/{organizationId}/patient-families", organizationId,
             new { familyNumber = "INS-FAM-01", displayName = "Nair Household" });
         var familyResponse = await _client.SendAsync(familyRequest);
-        Assert.Equal(HttpStatusCode.Created, familyResponse.StatusCode);
+        Assert.True(familyResponse.StatusCode == HttpStatusCode.Created, await familyResponse.Content.ReadAsStringAsync());
         var family = await familyResponse.Content.ReadFromJsonAsync<PatientFamilyResponse>();
 
         using var addMember = CreatePatientFamilyMemberRequest(organizationId, branchId, family!.Id,

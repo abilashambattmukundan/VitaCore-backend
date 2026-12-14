@@ -1,4 +1,4 @@
-# Frontend integration contract — identity slice
+# Frontend integration contract — identity and user administration
 
 Base URL: `/api/v1` (same-origin deployment is recommended).
 
@@ -8,45 +8,56 @@ Use the configured OIDC authorization-code flow with PKCE. The API validates acc
 
 ## Request context
 
-Optional headers:
-
+- `Authorization: Bearer <access-token>` — validated OIDC access token.
 - `X-Organization-Id: <guid>` — selects an organization only when the authenticated subject has an active membership.
 - `X-Branch-Id: <guid>` — selects a branch only when it belongs to the selected organization and the subject has active branch membership.
 
-Unknown or unauthorized selectors return 403. Client state is not proof of access.
+Unknown or unauthorized selectors return 403. Client state is not proof of access. User administration requires an explicit organization selector even if the user has access to only one organization.
 
-## `GET /api/v1/identity/me`
+## First-time tenant bootstrap
 
-Requires a validated bearer token with `tid` and `oid` claims and an active local VitaCore membership.
+`POST /api/v1/platform/bootstrap` is available only while `Bootstrap:Enabled=true`, with a valid authenticated OIDC subject and the configured one-time key in `X-VitaCore-Bootstrap-Key`. It succeeds only when no organization exists. The authenticated caller becomes the first organization administrator and the initial organization, branch, role, permission links, memberships and audit event are written in a serializable transaction. Disable the setting and remove the key immediately after successful provisioning. Do not call this from a public self-service registration flow.
 
-Response shape (illustrative IDs and values only):
+Request:
 
 ```json
 {
-  "identityId": "00000000-0000-0000-0000-000000000000",
-  "displayName": "Example User",
-  "email": "user@example.invalid",
-  "organizations": [{
-    "organizationId": "00000000-0000-0000-0000-000000000000",
-    "name": "Example Hospital",
-    "slug": "example-hospital",
-    "membershipId": "00000000-0000-0000-0000-000000000000",
-    "roleCode": "HOSPITAL_ADMIN",
-    "roleName": "Hospital Administrator",
-    "permissions": ["PATIENT.READ"],
-    "branches": [{ "branchId": "00000000-0000-0000-0000-000000000000", "name": "Main", "code": "MAIN" }]
-  }],
-  "selectedOrganizationId": null,
-  "selectedBranchId": null
+  "organizationName": "Example Hospital",
+  "organizationSlug": "example-hospital",
+  "branchName": "Main",
+  "branchCode": "MAIN"
 }
 ```
 
-No seed identities or memberships are included. An unmapped identity receives 403.
+## `GET /api/v1/identity/me`
+
+Requires a validated bearer token with `tid` and `oid` claims and an active local VitaCore membership. Returns effective organizations, roles, permissions and branch access.
+
+## Organization user administration
+
+All routes require `X-Organization-Id` and the corresponding server-resolved permission.
+
+| Method | Endpoint | Permission |
+|---|---|---|
+| GET | `/organizations/{organizationId}/users` | `IDENTITY.USER_READ` |
+| GET | `/organizations/{organizationId}/users/roles` | `IDENTITY.USER_READ` |
+| POST | `/organizations/{organizationId}/users` | `IDENTITY.USER_MANAGE` |
+| PATCH | `/organizations/{organizationId}/users/memberships/{membershipId}/status` | `IDENTITY.USER_MANAGE` |
+| PATCH | `/organizations/{organizationId}/users/memberships/{membershipId}/role` | `IDENTITY.USER_MANAGE` |
+| PUT | `/organizations/{organizationId}/users/memberships/{membershipId}/branches/{branchId}` | `IDENTITY.USER_MANAGE` |
+| DELETE | `/organizations/{organizationId}/users/memberships/{membershipId}/branches/{branchId}` | `IDENTITY.USER_MANAGE` |
+
+User creation requires `issuerTenantId`, `subjectObjectId`, `roleId` and `branchIds`. The issuer tenant must match the authenticated administrator's validated `tid`; role and branch IDs are checked against the selected organization. Email is descriptive only, never an authorization key.
 
 ## Status codes
 
-- `200` — effective identity and memberships returned.
-- `401` — token missing, invalid or expired (once JWT configuration is enabled).
-- `403` — missing claims, inactive/unmapped identity, or unauthorized organization/branch selector.
+- `200` — resource returned.
+- `201` — user membership or tenant provisioned.
+- `204` — membership/role/branch mutation completed.
+- `401` — token missing, invalid or expired.
+- `403` — missing claims, membership or required permission; unauthorized organization/branch selector.
+- `404` — resource not found or bootstrap disabled.
+- `409` — bootstrap already completed or duplicate membership.
+- `400` — invalid organization, role, branch or request data.
 
-Do not connect patient, clinical, billing or workforce screens to guessed endpoints. Those contracts will be added feature-by-feature with authorization and audit requirements.
+Do not connect patient, clinical, billing or workforce screens to guessed endpoints. Those contracts will be added feature-by-feature with authorization, consent and audit requirements.

@@ -7,7 +7,7 @@ using VitaCore.Infrastructure.Persistence;
 
 namespace VitaCore.Api.Endpoints;
 
-public sealed record CreatePatientFamilyRequest(string FamilyNumber, string DisplayName);
+public sealed record CreatePatientFamilyRequest(string FamilyNumber, string DisplayName, Guid? PatientId = null, string? RelationshipCode = null, bool IsPrimaryContact = false);
 public sealed record AddPatientFamilyMemberRequest(Guid PatientId, string RelationshipCode, bool IsPrimaryContact);
 public sealed record GrantPatientRepresentativeRequest(Guid RepresentativePatientId, string AuthorityCode, string ScopeCode, DateTimeOffset? ExpiresAtUtc, string EvidenceReference);
 public sealed record CreateInsuranceCoverageRequest(Guid? PatientId, Guid? FamilyId, string CoverageOrder, string PayerCode, string CoverageVaultReference, DateOnly EffectiveFrom, DateOnly? EffectiveTo);
@@ -89,11 +89,38 @@ public static class PatientFamilyEndpoints
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["family"] = [ex.Message] }); }
         if (await db.PatientFamilies.AnyAsync(x => x.OrganizationId == organizationId && x.FamilyNumber == family.FamilyNumber, ct))
             return Results.Conflict(new { message = "Family number already exists in this organization." });
+        PatientFamilyMember? initialMember = null;
+        if (request.PatientId is Guid patientId)
+        {
+            if (string.IsNullOrWhiteSpace(request.RelationshipCode))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["relationshipCode"] = ["Relationship is required when linking the first patient."] });
+            var patient = await db.Patients.SingleOrDefaultAsync(x =>
+                x.Id == patientId && x.OrganizationId == organizationId &&
+                x.BranchId == branchId && x.IsActive, ct);
+            if (patient is null) return Results.NotFound();
+            initialMember = new PatientFamilyMember(organizationId, family.Id, patient.Id,
+                request.RelationshipCode, request.IsPrimaryContact);
+        }
+        else if (!string.IsNullOrWhiteSpace(request.RelationshipCode) || request.IsPrimaryContact)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["patientId"] = ["A patient must be selected when supplying initial family-member details."] });
+        }
+
         db.PatientFamilies.Add(family);
+        if (initialMember is not null) db.PatientFamilyMembers.Add(initialMember);
         await AuditAsync(db, http, organizationId, "PATIENT_FAMILY_CREATED", "PatientFamily", family.Id, ct);
+        if (initialMember is not null)
+            await AuditAsync(db, http, organizationId, "PATIENT_FAMILY_MEMBER_ADDED", "PatientFamilyMember", initialMember.Id, ct);
         await db.SaveChangesAsync(ct);
+        IReadOnlyList<PatientFamilyMemberResponse> members = initialMember is null
+            ? []
+            : [new PatientFamilyMemberResponse(request.PatientId!.Value,
+                (await db.Patients.AsNoTracking().SingleAsync(x => x.Id == request.PatientId.Value, ct)).MedicalRecordNumber,
+                (await db.Patients.AsNoTracking().SingleAsync(x => x.Id == request.PatientId.Value, ct)).GivenName,
+                (await db.Patients.AsNoTracking().SingleAsync(x => x.Id == request.PatientId.Value, ct)).FamilyName,
+                initialMember.RelationshipCode, initialMember.IsPrimaryContact)];
         return Results.Created($"/api/v1/organizations/{organizationId}/patient-families/{family.Id}",
-            new PatientFamilyResponse(family.Id, family.FamilyNumber, family.DisplayName, []));
+            new PatientFamilyResponse(family.Id, family.FamilyNumber, family.DisplayName, members));
     }
 
     private static async Task<IResult> AddMemberAsync(Guid organizationId, Guid familyId,

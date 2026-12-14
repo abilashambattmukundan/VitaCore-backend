@@ -32,6 +32,7 @@ public sealed class PatientMedicationSafety : Migration
             );
             CREATE INDEX "IX_patient_allergy_statements_OrganizationId_BranchId_PatientId_VerificationStatusCode"
                 ON "vitacore"."patient_allergy_statements" ("OrganizationId","BranchId","PatientId","VerificationStatusCode");
+            CREATE INDEX "IX_patient_allergy_statements_BranchId" ON "vitacore"."patient_allergy_statements" ("BranchId");
             CREATE INDEX "IX_patient_allergy_statements_PatientId" ON "vitacore"."patient_allergy_statements" ("PatientId");
             CREATE INDEX "IX_patient_allergy_statements_RecordedByIdentityId" ON "vitacore"."patient_allergy_statements" ("RecordedByIdentityId");
             CREATE INDEX "IX_patient_allergy_statements_VerifiedByIdentityId" ON "vitacore"."patient_allergy_statements" ("VerifiedByIdentityId");
@@ -54,6 +55,7 @@ public sealed class PatientMedicationSafety : Migration
             );
             CREATE INDEX "IX_patient_allergy_reconciliations_OrganizationId_BranchId_PatientId_RecordedAtUtc"
                 ON "vitacore"."patient_allergy_reconciliations" ("OrganizationId","BranchId","PatientId","RecordedAtUtc");
+            CREATE INDEX "IX_patient_allergy_reconciliations_BranchId" ON "vitacore"."patient_allergy_reconciliations" ("BranchId");
             CREATE INDEX "IX_patient_allergy_reconciliations_PatientId" ON "vitacore"."patient_allergy_reconciliations" ("PatientId");
             CREATE INDEX "IX_patient_allergy_reconciliations_RecordedByIdentityId" ON "vitacore"."patient_allergy_reconciliations" ("RecordedByIdentityId");
             CREATE INDEX "IX_patient_allergy_reconciliations_ReviewedByIdentityId" ON "vitacore"."patient_allergy_reconciliations" ("ReviewedByIdentityId");
@@ -76,6 +78,7 @@ public sealed class PatientMedicationSafety : Migration
             );
             CREATE INDEX "IX_patient_medication_reconciliations_OrganizationId_BranchId_PatientId_ReconciledAtUtc"
                 ON "vitacore"."patient_medication_reconciliations" ("OrganizationId","BranchId","PatientId","ReconciledAtUtc");
+            CREATE INDEX "IX_patient_medication_reconciliations_BranchId" ON "vitacore"."patient_medication_reconciliations" ("BranchId");
             CREATE INDEX "IX_patient_medication_reconciliations_PatientId" ON "vitacore"."patient_medication_reconciliations" ("PatientId");
             CREATE INDEX "IX_patient_medication_reconciliations_RecordedByIdentityId" ON "vitacore"."patient_medication_reconciliations" ("RecordedByIdentityId");
             CREATE INDEX "IX_patient_medication_reconciliations_ReviewedByIdentityId" ON "vitacore"."patient_medication_reconciliations" ("ReviewedByIdentityId");
@@ -99,6 +102,7 @@ public sealed class PatientMedicationSafety : Migration
             );
             CREATE INDEX "IX_patient_medication_statements_OrganizationId_BranchId_PatientId_ReconciliationId"
                 ON "vitacore"."patient_medication_statements" ("OrganizationId","BranchId","PatientId","ReconciliationId");
+            CREATE INDEX "IX_patient_medication_statements_BranchId" ON "vitacore"."patient_medication_statements" ("BranchId");
             CREATE INDEX "IX_patient_medication_statements_ReconciliationId" ON "vitacore"."patient_medication_statements" ("ReconciliationId");
             CREATE INDEX "IX_patient_medication_statements_PatientId" ON "vitacore"."patient_medication_statements" ("PatientId");
             CREATE INDEX "IX_patient_medication_statements_RecordedByIdentityId" ON "vitacore"."patient_medication_statements" ("RecordedByIdentityId");

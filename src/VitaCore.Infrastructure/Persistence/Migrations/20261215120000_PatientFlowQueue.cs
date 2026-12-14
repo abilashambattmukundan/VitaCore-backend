@@ -44,7 +44,7 @@ public sealed class PatientFlowQueue : Migration
         );
         CREATE UNIQUE INDEX "IX_patient_flow_queue_entries_OrganizationId_BranchId_DepartmentId_Token" ON "vitacore"."patient_flow_queue_entries" ("OrganizationId","BranchId","DepartmentId","Token");
         CREATE UNIQUE INDEX "IX_patient_flow_queue_entries_OrganizationId_BranchId_CreatedByIdentityId_IdempotencyKey" ON "vitacore"."patient_flow_queue_entries" ("OrganizationId","BranchId","CreatedByIdentityId","IdempotencyKey");
-        CREATE INDEX "IX_patient_flow_queue_entries_OrganizationId_BranchId_DepartmentId_StatusCode_PriorityCode_CheckedInAtUtc" ON "vitacore"."patient_flow_queue_entries" ("OrganizationId","BranchId","DepartmentId","StatusCode","PriorityCode","CheckedInAtUtc");
+        CREATE INDEX "IX_patient_flow_queue_entries_OrganizationId_BranchId_Departm~1" ON "vitacore"."patient_flow_queue_entries" ("OrganizationId","BranchId","DepartmentId","StatusCode","PriorityCode","CheckedInAtUtc");
         CREATE INDEX "IX_patient_flow_queue_entries_DepartmentId" ON "vitacore"."patient_flow_queue_entries" ("DepartmentId");
         CREATE INDEX "IX_patient_flow_queue_entries_PatientId" ON "vitacore"."patient_flow_queue_entries" ("PatientId");
         CREATE INDEX "IX_patient_flow_queue_entries_BranchId" ON "vitacore"."patient_flow_queue_entries" ("BranchId");

@@ -35,6 +35,7 @@ public sealed class PatientFamilyIdentityInsurance : Migration
             );
             CREATE UNIQUE INDEX "IX_patient_family_members_FamilyId_PatientId" ON "vitacore"."patient_family_members" ("FamilyId","PatientId");
             CREATE INDEX "IX_patient_family_members_PatientId" ON "vitacore"."patient_family_members" ("PatientId");
+            CREATE INDEX "IX_patient_family_members_OrganizationId" ON "vitacore"."patient_family_members" ("OrganizationId");
 
             CREATE TABLE "vitacore"."patient_representative_authorizations" (
                 "Id" uuid NOT NULL, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,
@@ -53,6 +54,8 @@ public sealed class PatientFamilyIdentityInsurance : Migration
                 ON "vitacore"."patient_representative_authorizations" ("OrganizationId","PatientId","RepresentativePatientId","ScopeCode");
             CREATE INDEX "IX_patient_representative_authorizations_RepresentativePatientId"
                 ON "vitacore"."patient_representative_authorizations" ("RepresentativePatientId");
+            CREATE INDEX "IX_patient_representative_authorizations_PatientId"
+                ON "vitacore"."patient_representative_authorizations" ("PatientId");
 
             CREATE TABLE "vitacore"."patient_identity_references" (
                 "Id" uuid NOT NULL, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,
@@ -89,6 +92,8 @@ public sealed class PatientFamilyIdentityInsurance : Migration
                 ON "vitacore"."insurance_coverages" ("OrganizationId","PatientId","CoverageOrder");
             CREATE INDEX "IX_insurance_coverages_OrganizationId_FamilyId_CoverageOrder"
                 ON "vitacore"."insurance_coverages" ("OrganizationId","FamilyId","CoverageOrder");
+            CREATE INDEX "IX_insurance_coverages_PatientId" ON "vitacore"."insurance_coverages" ("PatientId");
+            CREATE INDEX "IX_insurance_coverages_FamilyId" ON "vitacore"."insurance_coverages" ("FamilyId");
             """);
     }
 

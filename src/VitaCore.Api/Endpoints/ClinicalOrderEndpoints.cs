@@ -31,7 +31,7 @@ public sealed record ClinicalOrderResponse(
     Guid Id, Guid PatientId, Guid EncounterId, string OrderNumber, string CategoryCode,
     string Display, string PriorityCode, string? CodeSystem, string? OrderCode, string? Indication,
     string? Instructions, string? DepartmentCode, string StatusCode, string SafetyAssessmentStatusCode,
-    string? SafetyAssessmentReference, string? ResultReference, Guid RequestedByIdentityId,
+    string? SafetyAssessmentReference, string? ResultReference, Guid? SupersedesOrderId, string? ReplacementReason, Guid RequestedByIdentityId,
     Guid? AssignedToIdentityId, Guid? AcceptedByIdentityId, Guid? CompletedByIdentityId,
     Guid? AuthorizedByIdentityId, DateTimeOffset CreatedAtUtc, DateTimeOffset? SubmittedAtUtc,
     DateTimeOffset? AcceptedAtUtc, DateTimeOffset? StartedAtUtc, DateTimeOffset? CompletedAtUtc,
@@ -101,7 +101,7 @@ public static class ClinicalOrderEndpoints
         new(x.Id, x.PatientId, x.EncounterId, x.OrderNumber, x.CategoryCode, x.Display, x.PriorityCode,
             x.CodeSystem, x.OrderCode, x.Indication, x.Instructions, x.DepartmentCode, x.StatusCode,
             x.SafetyAssessmentStatusCode, x.SafetyAssessmentReference, x.ResultReference,
-            x.RequestedByIdentityId, x.AssignedToIdentityId, x.AcceptedByIdentityId, x.CompletedByIdentityId,
+            x.SupersedesOrderId, x.ReplacementReason, x.RequestedByIdentityId, x.AssignedToIdentityId, x.AcceptedByIdentityId, x.CompletedByIdentityId,
             x.AuthorizedByIdentityId, x.CreatedAtUtc, x.SubmittedAtUtc, x.AcceptedAtUtc, x.StartedAtUtc,
             x.CompletedAtUtc, x.CancelledAtUtc, x.RejectedAtUtc, x.AuthorizedAtUtc, x.Version);
 

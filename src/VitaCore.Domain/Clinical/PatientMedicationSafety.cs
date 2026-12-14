@@ -9,6 +9,14 @@ public static class AllergyClinicalStatuses
     public const string Resolved = "RESOLVED";
 }
 
+public static class PatientAllergyReconciliationStatuses
+{
+    public const string Unknown = "UNKNOWN";
+    public const string ReconciliationRequired = "RECONCILIATION_REQUIRED";
+    public const string ReviewedNoKnownAllergies = "REVIEWED_NO_KNOWN_ALLERGIES";
+    public const string AllergiesRecorded = "ALLERGIES_RECORDED";
+}
+
 public static class AllergyVerificationStatuses
 {
     public const string Unverified = "UNVERIFIED";
@@ -217,4 +225,61 @@ public sealed class PatientMedicationStatement : Entity
         ? throw new ArgumentException($"A value up to {max} characters is required.") : value.Trim();
     private static string? Optional(string? value, int max) => string.IsNullOrWhiteSpace(value) ? null :
         value.Trim().Length <= max ? value.Trim() : throw new ArgumentException($"Value must not exceed {max} characters.");
+}
+
+
+/// <summary>Patient-level allergy review decision. Negative history requires an explicit reviewer decision.</summary>
+public sealed class PatientAllergyReconciliation : Entity
+{
+    private PatientAllergyReconciliation() { }
+
+    public PatientAllergyReconciliation(Guid organizationId, Guid branchId, Guid patientId,
+        Guid recordedByIdentityId, string sourceCode, string? sourceReference, string? notes)
+    {
+        if (organizationId == Guid.Empty || branchId == Guid.Empty || patientId == Guid.Empty || recordedByIdentityId == Guid.Empty)
+            throw new ArgumentException("Organization, branch, patient and recorder are required.");
+        OrganizationId = organizationId; BranchId = branchId; PatientId = patientId;
+        RecordedByIdentityId = recordedByIdentityId;
+        SourceCode = string.IsNullOrWhiteSpace(sourceCode) || sourceCode.Trim().Length > 40
+            ? throw new ArgumentException("A reconciliation source is required.") : sourceCode.Trim().ToUpperInvariant();
+        SourceReference = string.IsNullOrWhiteSpace(sourceReference) ? null :
+            sourceReference.Trim().Length <= 256 ? sourceReference.Trim() : throw new ArgumentException("Source reference is too long.");
+        Notes = string.IsNullOrWhiteSpace(notes) ? null :
+            notes.Trim().Length <= 2000 ? notes.Trim() : throw new ArgumentException("Review notes are too long.");
+        StatusCode = PatientAllergyReconciliationStatuses.ReconciliationRequired;
+        RecordedAtUtc = DateTimeOffset.UtcNow;
+        Version = 1;
+    }
+
+    public Guid OrganizationId { get; private set; }
+    public Guid BranchId { get; private set; }
+    public Guid PatientId { get; private set; }
+    public Guid RecordedByIdentityId { get; private set; }
+    public Guid? ReviewedByIdentityId { get; private set; }
+    public string StatusCode { get; private set; } = PatientAllergyReconciliationStatuses.Unknown;
+    public string SourceCode { get; private set; } = string.Empty;
+    public string? SourceReference { get; private set; }
+    public string? Notes { get; private set; }
+    public DateTimeOffset RecordedAtUtc { get; private set; }
+    public DateTimeOffset? ReviewedAtUtc { get; private set; }
+    public int Version { get; private set; }
+
+    public void Review(Guid reviewerIdentityId, string decisionCode, bool hasVerifiedActiveAllergy, DateTimeOffset? now = null)
+    {
+        if (reviewerIdentityId == Guid.Empty) throw new ArgumentException("Reviewer identity is required.");
+        if (StatusCode != PatientAllergyReconciliationStatuses.ReconciliationRequired)
+            throw new InvalidOperationException("Only an open allergy reconciliation can be reviewed.");
+        var decision = string.IsNullOrWhiteSpace(decisionCode) ? string.Empty : decisionCode.Trim().ToUpperInvariant();
+        if (decision == PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies && hasVerifiedActiveAllergy)
+            throw new InvalidOperationException("A verified active allergy exists. The review must record ALLERGIES_RECORDED.");
+        if (decision == PatientAllergyReconciliationStatuses.AllergiesRecorded && !hasVerifiedActiveAllergy)
+            throw new InvalidOperationException("At least one verified active allergy statement is required.");
+        if (decision is not (PatientAllergyReconciliationStatuses.ReviewedNoKnownAllergies or PatientAllergyReconciliationStatuses.AllergiesRecorded))
+            throw new ArgumentException("Choose REVIEWED_NO_KNOWN_ALLERGIES or ALLERGIES_RECORDED.");
+        StatusCode = decision;
+        ReviewedByIdentityId = reviewerIdentityId;
+        ReviewedAtUtc = now ?? DateTimeOffset.UtcNow;
+        Version++;
+        MarkUpdated(ReviewedAtUtc);
+    }
 }

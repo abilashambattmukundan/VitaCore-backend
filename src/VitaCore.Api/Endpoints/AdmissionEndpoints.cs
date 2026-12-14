@@ -157,6 +157,8 @@ public static class AdmissionEndpoints
             return Results.Conflict(new { code = "BED_HAS_ACTIVE_ADMISSION", message = "A bed with an active admission cannot be reserved or placed in maintenance." });
         if (string.IsNullOrWhiteSpace(request.StatusCode))
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["statusCode"] = ["Bed status is required."] });
+        if (request.Reason?.Trim().Length > 1000)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["Reason must not exceed 1000 characters."] });
         var from = bed.StatusCode;
         try
         {
@@ -230,14 +232,16 @@ public static class AdmissionEndpoints
             return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED", message = "Idempotency-Key header is required." });
         if (idempotencyKey.Trim().Length > 120)
             return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_INVALID", message = "Idempotency-Key must not exceed 120 characters." });
+        idempotencyKey = idempotencyKey.Trim();
         var existing = await db.PatientAdmissions.SingleOrDefaultAsync(x =>
             x.OrganizationId == organizationId && x.AdmittedByIdentityId == actor.Value &&
             x.IdempotencyKey == idempotencyKey, ct);
         if (existing is not null)
         {
             if (existing.PatientId == request.PatientId && existing.WardId == request.WardId &&
-                existing.BedId == request.BedId && existing.AdmissionNumber == request.AdmissionNumber &&
-                existing.AdmissionReason == request.AdmissionReason.Trim())
+                existing.BedId == request.BedId &&
+                string.Equals(existing.AdmissionNumber, request.AdmissionNumber?.Trim(), StringComparison.Ordinal) &&
+                string.Equals(existing.AdmissionReason, request.AdmissionReason?.Trim(), StringComparison.Ordinal))
                 return Results.Ok(Map(existing));
             return Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED", message = "Idempotency key was already used for a different admission." });
         }

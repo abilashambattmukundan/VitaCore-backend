@@ -67,8 +67,8 @@ public sealed class AdmissionBedManagement : Migration
         CREATE INDEX "IX_patient_admissions_AdmittedByIdentityId" ON "vitacore"."patient_admissions" ("AdmittedByIdentityId");
         CREATE INDEX "IX_patient_admissions_DischargeRequestedByIdentityId" ON "vitacore"."patient_admissions" ("DischargeRequestedByIdentityId");
         CREATE INDEX "IX_patient_admissions_DischargedByIdentityId" ON "vitacore"."patient_admissions" ("DischargedByIdentityId");
-        CREATE UNIQUE INDEX "IX_patient_admissions_active_patient" ON "vitacore"."patient_admissions" ("OrganizationId","BranchId","PatientId") WHERE "StatusCode" IN ('ADMITTED','DISCHARGE_PENDING');
-        CREATE UNIQUE INDEX "IX_patient_admissions_active_bed" ON "vitacore"."patient_admissions" ("BedId") WHERE "StatusCode" IN ('ADMITTED','DISCHARGE_PENDING');
+        CREATE UNIQUE INDEX "IX_patient_admissions_OrganizationId_BranchId_PatientId" ON "vitacore"."patient_admissions" ("OrganizationId","BranchId","PatientId") WHERE "StatusCode" IN ('ADMITTED','DISCHARGE_PENDING');
+        CREATE UNIQUE INDEX "IX_patient_admissions_BedId" ON "vitacore"."patient_admissions" ("BedId") WHERE "StatusCode" IN ('ADMITTED','DISCHARGE_PENDING');
 
         CREATE TABLE "vitacore"."patient_admission_events" (
           "Id" uuid PRIMARY KEY, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,

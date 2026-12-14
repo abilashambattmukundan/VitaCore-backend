@@ -414,11 +414,11 @@ public static class ClinicalOrderEndpoints
             (allergies.Count == 0 || allergies.Any(x => x.VerificationStatusCode != "VERIFIED")))
             return Results.Conflict(new { code = "ALLERGY_REVIEW_STALE", message = "Recorded allergies must remain present and verified before safety review." });
 
+        var currentMedicationStatuses = new[] { MedicationStatementStatuses.Taking,
+            MedicationStatementStatuses.Reported, MedicationStatementStatuses.OnHold };
         var medications = await db.PatientMedicationStatements.AsNoTracking().Where(x =>
             x.OrganizationId == organizationId && x.BranchId == branch && x.PatientId == order.PatientId &&
-            x.ReconciliationId == medicationReview.Id &&
-            (x.StatusCode == "TAKING" || x.StatusCode == "ON_HOLD" || x.StatusCode == "REPORTED") &&
-            (x.EffectiveToUtc == null || x.EffectiveToUtc > DateTimeOffset.UtcNow))
+            x.ReconciliationId == medicationReview.Id && currentMedicationStatuses.Contains(x.StatusCode))
             .Select(x => new MedicationSafetyMedicationInput(x.MedicationDisplay, x.MedicationCodeSystem,
                 x.MedicationCode, x.StatusCode, x.Dose, x.Route, x.Frequency)).ToListAsync(ct);
         if (medicationReview.StatusCode == "REVIEWED_NO_CURRENT_MEDICATION" && medications.Count != 0)

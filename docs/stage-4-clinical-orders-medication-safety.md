@@ -16,13 +16,13 @@ IN PROGRESS — the first order-lifecycle slice is implemented on the backend an
 - Stage 4C: branch-scoped clinical department directory, active department membership grants/revocations, member rosters, and department-specific order queues. Queue access requires active department membership. Assignment and order acceptance/execution are restricted to department members; assigned identities must also retain active organization and branch membership.
 - Frontend includes a permission-gated department workspace for department administration, membership management and queue viewing. Queue-only users receive only their own department list.
 - Stage 4D: immutable clinical result records for laboratory and imaging orders, preliminary/final status, append-only amendments and entry-in-error actions with mandatory reasons, unique supersedes chain, optimistic order versioning and current-result pointer. Laboratory/imaging completion requires the current final result; preliminary, superseded and entered-in-error results are rejected. Entering the current result in error reopens a completed order and requires a replacement final result.
-- Frontend includes result capture, current final-result completion and amendment controls. Manual entry is clearly distinguished from LIS/PACS connectivity.
+- Frontend includes result capture, current final-result completion, amendment, entry-in-error and department receipt acknowledgement controls. Manual entry is clearly distinguished from LIS/PACS connectivity; acknowledgement is not clinical interpretation or sign-off.
 - Backend CI passed on the current feature branch before the latest entry-in-error hardening: build, 43 tests (including PostgreSQL API integration), EF migration discovery, idempotent migration SQL and application of all eight migrations to disposable PostgreSQL 16. The current 44-test suite is being revalidated. Frontend CI passed tests, lint, TypeScript typecheck and production build after the department workspace addition. Both repository PRs remain unmerged.
 
 ### Remaining before Stage 4 closeout
 - Allergy statement correction/amendment linkage and reviewer credential governance.
 - Prescriber credential/privilege verification and a governed, versioned medication safety assessment service.
-- Department-specific acknowledgement, SLA/escalation and on-call routing controls beyond the current accept/start/complete lifecycle.
+- Department-specific SLA/escalation and on-call routing controls beyond the current accept/start/complete lifecycle. Department result receipt acknowledgement is implemented; it is not clinical interpretation or sign-off.
 - Department acknowledgement/review verification, replacement orders, cancellation reason enforcement across all transitions, consent-purpose checks, and broader concurrency/idempotency coverage.
 - Frontend result entry-in-error, replacement orders, department result acknowledgement/review, medication safety assessment screens and full end-to-end lifecycle coverage.
 - External pharmacy/LIS/PACS integrations remain out of scope until configured and independently validated.

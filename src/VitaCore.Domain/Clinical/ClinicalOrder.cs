@@ -212,14 +212,21 @@ public sealed class ClinicalOrder : Entity
         BumpVersion(CompletedAtUtc.Value);
     }
 
+    public void SetCurrentResultReference(Guid actorIdentityId, string resultReference, DateTimeOffset? now = null)
+    {
+        if (StatusCode is not (ClinicalOrderStatuses.InProgress or ClinicalOrderStatuses.Completed))
+            throw new InvalidOperationException("A result reference can only be updated on an active or completed order.");
+        RequireActor(actorIdentityId);
+        if (string.IsNullOrWhiteSpace(resultReference) || resultReference.Length > 256)
+            throw new ArgumentException("A valid current result reference is required.");
+        ResultReference = resultReference.Trim();
+        BumpVersion(now ?? DateTimeOffset.UtcNow);
+    }
+
     public void UpdateResultReference(Guid actorIdentityId, string resultReference, DateTimeOffset? now = null)
     {
         RequireStatus(ClinicalOrderStatuses.Completed);
-        RequireActor(actorIdentityId);
-        if (string.IsNullOrWhiteSpace(resultReference) || resultReference.Length > 256)
-            throw new ArgumentException("A valid replacement result reference is required.");
-        ResultReference = resultReference.Trim();
-        BumpVersion(now ?? DateTimeOffset.UtcNow);
+        SetCurrentResultReference(actorIdentityId, resultReference, now);
     }
 
     public void Reject(Guid actorIdentityId, string reason, DateTimeOffset? now = null)

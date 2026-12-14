@@ -116,6 +116,13 @@ public static class ClinicalOrderResultEndpoints
                 request.Summary, request.SourceCode, request.SourceReference, request.ObservedAtUtc,
                 null, null);
             db.ClinicalOrderResults.Add(row);
+            if (row.StatusCode == ClinicalOrderResultStatuses.Final)
+            {
+                var orderStatus = order.StatusCode;
+                order.SetCurrentResultReference(actor.Value, row.Id.ToString());
+                db.ClinicalOrderStatusEvents.Add(new ClinicalOrderStatusEvent(organizationId, order.Id,
+                    actor.Value, orderStatus, orderStatus, "ORDER_RESULT_RECORDED", null, order.Version));
+            }
             await AddAuditAsync(http, db, organizationId, actor.Value, "CLINICAL_ORDER_RESULT_RECORDED", row.Id, ct);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{row.Id}", Map(row));
@@ -152,13 +159,10 @@ public static class ClinicalOrderResultEndpoints
                 request.Summary, request.SourceCode, request.SourceReference, request.ObservedAtUtc,
                 prior.Id, request.AmendmentReason);
             db.ClinicalOrderResults.Add(row);
-            if (order.StatusCode == ClinicalOrderStatuses.Completed)
-            {
-                order.UpdateResultReference(actor.Value, row.Id.ToString());
-                db.ClinicalOrderStatusEvents.Add(new ClinicalOrderStatusEvent(organizationId, order.Id,
-                    actor.Value, ClinicalOrderStatuses.Completed, ClinicalOrderStatuses.Completed,
-                    "ORDER_RESULT_AMENDED", request.AmendmentReason, order.Version));
-            }
+            var orderStatus = order.StatusCode;
+            order.SetCurrentResultReference(actor.Value, row.Id.ToString());
+            db.ClinicalOrderStatusEvents.Add(new ClinicalOrderStatusEvent(organizationId, order.Id,
+                actor.Value, orderStatus, orderStatus, "ORDER_RESULT_AMENDED", request.AmendmentReason, order.Version));
             await AddAuditAsync(http, db, organizationId, actor.Value, "CLINICAL_ORDER_RESULT_AMENDED", row.Id, ct);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/v1/organizations/{organizationId}/orders/{orderId}/results/{row.Id}", Map(row));

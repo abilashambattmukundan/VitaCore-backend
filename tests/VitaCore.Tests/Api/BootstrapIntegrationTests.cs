@@ -742,6 +742,22 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             $"/api/v1/organizations/{organizationId}/orders/{orderId}/start", organizationId, branchId);
         Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(start)).StatusCode);
 
+        using var createPreliminary = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/results", organizationId, branchId,
+            new { resultTypeCode = "VALUE", statusCode = "PRELIMINARY", display = "Haemoglobin",
+                resultCode = "HGB", value = "13.7", unit = "g/dL", interpretationCode = "NORMAL",
+                summary = "Preliminary result.", sourceCode = "MANUAL",
+                sourceReference = (string?)null, observedAtUtc = DateTimeOffset.UtcNow });
+        var preliminaryResponse = await _client.SendAsync(createPreliminary);
+        Assert.Equal(HttpStatusCode.Created, preliminaryResponse.StatusCode);
+        var preliminary = await preliminaryResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var preliminaryId = preliminary.GetProperty("id").GetGuid();
+
+        using var rejectPreliminaryCompletion = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/orders/{orderId}/complete", organizationId, branchId,
+            new { resultReference = preliminaryId.ToString(), reason = (string?)null });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(rejectPreliminaryCompletion)).StatusCode);
+
         using var createResult = CreatePatientRequest(HttpMethod.Post,
             $"/api/v1/organizations/{organizationId}/orders/{orderId}/results", organizationId, branchId,
             new { resultTypeCode = "VALUE", statusCode = "FINAL", display = "Haemoglobin",

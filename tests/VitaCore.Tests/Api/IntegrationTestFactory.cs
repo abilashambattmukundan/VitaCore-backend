@@ -53,8 +53,8 @@ public sealed class IntegrationAuthHandler(
 
         var claims = new[]
         {
-            new Claim("tid", "integration-issuer-tenant"),
-            new Claim("oid", "integration-subject-object"),
+            new Claim("tid", Request.Headers["X-Test-Tenant"].FirstOrDefault() ?? "integration-issuer-tenant"),
+            new Claim("oid", Request.Headers["X-Test-Subject"].FirstOrDefault() ?? "integration-subject-object"),
             new Claim("name", "Integration Administrator"),
             new Claim("preferred_username", "integration@example.invalid")
         };

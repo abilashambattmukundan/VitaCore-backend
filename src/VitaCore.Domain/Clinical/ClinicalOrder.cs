@@ -229,6 +229,27 @@ public sealed class ClinicalOrder : Entity
         SetCurrentResultReference(actorIdentityId, resultReference, now);
     }
 
+    public void InvalidateCurrentResultReference(Guid actorIdentityId, string resultReference,
+        string reason, DateTimeOffset? now = null)
+    {
+        if (StatusCode is not (ClinicalOrderStatuses.InProgress or ClinicalOrderStatuses.Completed))
+            throw new InvalidOperationException("A result can only be invalidated on an active or completed order.");
+        RequireActor(actorIdentityId);
+        if (string.IsNullOrWhiteSpace(resultReference) || string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("The invalidated result reference and reason are required.");
+        if (StatusCode == ClinicalOrderStatuses.Completed && ResultReference != resultReference)
+            throw new InvalidOperationException("Only the current completed result can reopen the order.");
+        if (ResultReference != resultReference) return;
+        ResultReference = null;
+        if (StatusCode == ClinicalOrderStatuses.Completed)
+        {
+            StatusCode = ClinicalOrderStatuses.InProgress;
+            CompletedAtUtc = null;
+            CompletedByIdentityId = null;
+        }
+        BumpVersion(now ?? DateTimeOffset.UtcNow);
+    }
+
     public void Reject(Guid actorIdentityId, string reason, DateTimeOffset? now = null)
     {
         if (StatusCode is not (ClinicalOrderStatuses.Submitted or ClinicalOrderStatuses.Accepted))

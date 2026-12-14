@@ -18,9 +18,15 @@ public sealed class PatientAdmissionEvent : Entity
         BranchId = branchId;
         AdmissionId = admissionId;
         ActorIdentityId = actorIdentityId;
-        EventCode = Required(eventCode, 60, nameof(eventCode));
+        EventCode = Required(eventCode, 60, nameof(eventCode)).ToUpperInvariant();
+        if (EventCode is not ("ADMITTED" or "TRANSFERRED" or "DISCHARGE_REQUESTED" or "DISCHARGED"))
+            throw new ArgumentException("Unsupported admission event code.", nameof(eventCode));
+        if (fromStatusCode is not null && fromStatusCode is not (PatientAdmissionStatuses.Admitted or PatientAdmissionStatuses.DischargePending or PatientAdmissionStatuses.Discharged))
+            throw new ArgumentException("Invalid source admission status.", nameof(fromStatusCode));
         FromStatusCode = fromStatusCode;
         ToStatusCode = Required(toStatusCode, 32, nameof(toStatusCode));
+        if (ToStatusCode is not (PatientAdmissionStatuses.Admitted or PatientAdmissionStatuses.DischargePending or PatientAdmissionStatuses.Discharged))
+            throw new ArgumentException("Invalid target admission status.", nameof(toStatusCode));
         FromWardId = fromWardId;
         FromBedId = fromBedId;
         ToWardId = toWardId;

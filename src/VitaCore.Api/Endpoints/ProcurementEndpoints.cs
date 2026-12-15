@@ -125,7 +125,7 @@ public static class ProcurementEndpoints
                 x.ItemDescription, x.OrderedQuantity, x.ReceivedQuantity,
                 RemainingQuantity = x.OrderedQuantity - x.ReceivedQuantity, x.UnitCode, x.UnitPrice }).ToListAsync(ct);
         return new { order.Id, order.RequisitionId, order.VendorId, VendorName = vendor,
-            order.PurchaseOrderNumber, order.ExpectedDeliveryDate, order.StatusCode,
+            order.PurchaseOrderNumber, order.ExpectedDeliveryDate, order.CurrencyCode, order.StatusCode,
             order.CreatedByIdentityId, order.IssuedByIdentityId, order.IssuedAtUtc, order.Version,
             Lines = lines };
     }
@@ -330,6 +330,8 @@ public static class ProcurementEndpoints
                 replay.ExpectedDeliveryDate == request.ExpectedDeliveryDate
                 ? Results.Ok(await MapPurchaseOrderAsync(replay, db, ct))
                 : Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED" });
+        var baseCurrency = await db.AccountingBaseCurrencies.AsNoTracking().SingleOrDefaultAsync(x => x.OrganizationId == organizationId, ct);
+        if (baseCurrency is null) return Results.Conflict(new { code = "ACCOUNTING_BASE_CURRENCY_NOT_CONFIGURED" });
         var req = await db.PurchaseRequisitions.SingleOrDefaultAsync(x => x.Id == request.RequisitionId &&
             x.OrganizationId == organizationId && x.BranchId == branch && x.StatusCode == ProcurementStatuses.Approved, ct);
         if (req is null) return Results.Conflict(new { code = "REQUISITION_NOT_APPROVED" });
@@ -341,7 +343,7 @@ public static class ProcurementEndpoints
         if (reqLines.Count == 0) return Results.Conflict(new { code = "REQUISITION_HAS_NO_LINES" });
         PurchaseOrder order;
         try { order = new PurchaseOrder(organizationId, branch, req.Id, vendor.Id,
-            request.PurchaseOrderNumber, request.ExpectedDeliveryDate, actor.Value, key); }
+            request.PurchaseOrderNumber, request.ExpectedDeliveryDate, actor.Value, key, baseCurrency.BaseCurrencyCode); }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["purchaseOrder"] = [ex.Message] }); }
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         db.PurchaseOrders.Add(order);
@@ -672,7 +674,10 @@ public static class ProcurementEndpoints
             await transaction.RollbackAsync(ct);
             return Results.Conflict(new { code = "PURCHASE_ORDER_LINE_CHANGED" });
         }
-        var hasExceptions = false;
+        var purchaseOrder = await db.PurchaseOrders.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.Id == invoice.PurchaseOrderId && x.OrganizationId == organizationId && x.BranchId == branch, ct);
+        if (purchaseOrder is null) return Results.Conflict(new { code = "INVOICE_PURCHASE_ORDER_NOT_FOUND" });
+        var hasExceptions = !string.Equals(invoice.CurrencyCode, purchaseOrder.CurrencyCode, StringComparison.Ordinal);
         foreach (var line in invoiceLines)
         {
             var poLine = lockedLines.Single(x => x.Id == line.PurchaseOrderLineId);

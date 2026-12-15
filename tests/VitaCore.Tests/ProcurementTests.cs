@@ -74,6 +74,7 @@ public sealed class ProcurementTests
             Guid.NewGuid(), "INV-2026-001", new DateOnly(2026, 12, 15), new DateOnly(2027, 1, 14),
             "INR", creator, "invoice-key");
         invoice.SetTotals(100m, 18m);
+        Assert.Throws<InvalidOperationException>(() => invoice.MarkMatched(creator, hasUnresolvedExceptions: false));
         Assert.Throws<InvalidOperationException>(() => invoice.Approve(approver, "Premature approval."));
         invoice.MarkMatched(matcher, hasUnresolvedExceptions: true);
         Assert.Equal(AccountsPayableStatuses.Exception, invoice.StatusCode);

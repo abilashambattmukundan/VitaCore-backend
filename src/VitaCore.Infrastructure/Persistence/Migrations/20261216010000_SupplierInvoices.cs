@@ -36,6 +36,10 @@ public sealed class SupplierInvoices : Migration
         CREATE INDEX "IX_supplier_invoices_status_date" ON "vitacore"."supplier_invoices" ("OrganizationId","BranchId","StatusCode","InvoiceDate");
         CREATE INDEX "IX_supplier_invoices_VendorId" ON "vitacore"."supplier_invoices" ("VendorId");
         CREATE INDEX "IX_supplier_invoices_PurchaseOrderId" ON "vitacore"."supplier_invoices" ("PurchaseOrderId");
+        CREATE INDEX "IX_supplier_invoices_BranchId" ON "vitacore"."supplier_invoices" ("BranchId");
+        CREATE INDEX "IX_supplier_invoices_CreatedByIdentityId" ON "vitacore"."supplier_invoices" ("CreatedByIdentityId");
+        CREATE INDEX "IX_supplier_invoices_MatchedByIdentityId" ON "vitacore"."supplier_invoices" ("MatchedByIdentityId");
+        CREATE INDEX "IX_supplier_invoices_ApprovedByIdentityId" ON "vitacore"."supplier_invoices" ("ApprovedByIdentityId");
 
         CREATE TABLE "vitacore"."supplier_invoice_lines" (
           "Id" uuid PRIMARY KEY, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,

@@ -23,6 +23,103 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("VitaCore.Domain.Accounting.LedgerAccount", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<string>("Code").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<Guid>("CreatedByIdentityId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(160).HasColumnType("character varying(160)");
+                    b.Property<string>("AccountTypeCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<string>("NormalBalanceCode").IsRequired().HasMaxLength(8).HasColumnType("character varying(8)");
+                    b.Property<bool>("IsActive").HasColumnType("boolean");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("CreatedByIdentityId");
+                    b.HasIndex("OrganizationId", "BranchId", "Code").IsUnique();
+                    b.ToTable("ledger_accounts", "vitacore", t => { t.HasCheckConstraint("CK_ledger_accounts_type", "\"AccountTypeCode\" IN ('ASSET','LIABILITY','EQUITY','INCOME','EXPENSE')"); t.HasCheckConstraint("CK_ledger_accounts_normal_balance", "\"NormalBalanceCode\" IN ('DEBIT','CREDIT')"); });
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Accounting.FiscalPeriod", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("CreatedByIdentityId").HasColumnType("uuid");
+                    b.Property<DateOnly>("EndsOn").HasColumnType("date");
+                    b.Property<Guid?>("ClosedByIdentityId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset?>("ClosedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("CloseReason").HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<string>("PeriodCode").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<DateOnly>("StartsOn").HasColumnType("date");
+                    b.Property<string>("StatusCode").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("ClosedByIdentityId");
+                    b.HasIndex("CreatedByIdentityId");
+                    b.HasIndex("OrganizationId", "BranchId", "PeriodCode").IsUnique();
+                    b.ToTable("fiscal_periods", "vitacore", t => { t.HasCheckConstraint("CK_fiscal_periods_status", "\"StatusCode\" IN ('OPEN','CLOSED')"); t.HasCheckConstraint("CK_fiscal_periods_dates", "\"EndsOn\" >= \"StartsOn\""); });
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Accounting.JournalEntry", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("CreatedByIdentityId").HasColumnType("uuid");
+                    b.Property<decimal>("CreditTotal").HasPrecision(18, 2).HasColumnType("numeric(18,2)");
+                    b.Property<decimal>("DebitTotal").HasPrecision(18, 2).HasColumnType("numeric(18,2)");
+                    b.Property<string>("Description").IsRequired().HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<Guid>("FiscalPeriodId").HasColumnType("uuid");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<DateOnly>("JournalDate").HasColumnType("date");
+                    b.Property<string>("JournalNumber").IsRequired().HasMaxLength(48).HasColumnType("character varying(48)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset?>("PostedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid?>("PostedByIdentityId").HasColumnType("uuid");
+                    b.Property<Guid?>("ReversalOfJournalId").HasColumnType("uuid");
+                    b.Property<Guid?>("ReversedByJournalId").HasColumnType("uuid");
+                    b.Property<string>("StatusCode").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("CreatedByIdentityId");
+                    b.HasIndex("FiscalPeriodId");
+                    b.HasIndex("PostedByIdentityId");
+                    b.HasIndex("ReversalOfJournalId").IsUnique().HasFilter("\"ReversalOfJournalId\" IS NOT NULL");
+                    b.HasIndex("ReversedByJournalId").IsUnique().HasFilter("\"ReversedByJournalId\" IS NOT NULL");
+                    b.HasIndex("OrganizationId", "BranchId", "CreatedByIdentityId", "IdempotencyKey").IsUnique();
+                    b.HasIndex("OrganizationId", "BranchId", "JournalNumber").IsUnique();
+                    b.ToTable("journal_entries", "vitacore", t => { t.HasCheckConstraint("CK_journal_entries_status", "\"StatusCode\" IN ('DRAFT','POSTED')"); t.HasCheckConstraint("CK_journal_entries_totals", "\"DebitTotal\" >= 0 AND \"CreditTotal\" >= 0"); t.HasCheckConstraint("CK_journal_entries_version", "\"Version\" > 0"); });
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Accounting.JournalLine", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<decimal>("CreditAmount").HasPrecision(18, 2).HasColumnType("numeric(18,2)");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<decimal>("DebitAmount").HasPrecision(18, 2).HasColumnType("numeric(18,2)");
+                    b.Property<Guid>("JournalEntryId").HasColumnType("uuid");
+                    b.Property<int>("LineNumber").HasColumnType("integer");
+                    b.Property<Guid>("LedgerAccountId").HasColumnType("uuid");
+                    b.Property<string>("Memo").HasMaxLength(500).HasColumnType("character varying(500)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("JournalEntryId");
+                    b.HasIndex("LedgerAccountId");
+                    b.HasIndex("JournalEntryId", "LineNumber").IsUnique();
+                    b.ToTable("journal_lines", "vitacore", t => { t.HasCheckConstraint("CK_journal_lines_amount", "\"DebitAmount\" >= 0 AND \"CreditAmount\" >= 0 AND ((\"DebitAmount\" > 0 AND \"CreditAmount\" = 0) OR (\"CreditAmount\" > 0 AND \"DebitAmount\" = 0))"); t.HasCheckConstraint("CK_journal_lines_number", "\"LineNumber\" > 0"); });
+                });
+
             modelBuilder.Entity("VitaCore.Domain.Auditing.AuditEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2983,6 +3080,40 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Workforce.StaffProfile", null).WithMany().HasForeignKey("StaffProfileId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Accounting.LedgerAccount", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("CreatedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Accounting.FiscalPeriod", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ClosedByIdentityId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("CreatedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Accounting.JournalEntry", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("CreatedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("PostedByIdentityId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Accounting.FiscalPeriod", null).WithMany().HasForeignKey("FiscalPeriodId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Accounting.JournalEntry", null).WithMany().HasForeignKey("ReversalOfJournalId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("VitaCore.Domain.Accounting.JournalEntry", null).WithMany().HasForeignKey("ReversedByJournalId").OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Accounting.JournalLine", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Accounting.JournalEntry", null).WithMany().HasForeignKey("JournalEntryId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Accounting.LedgerAccount", null).WithMany().HasForeignKey("LedgerAccountId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
 #pragma warning restore 612, 618

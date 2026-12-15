@@ -340,6 +340,10 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
                     b.HasIndex("VendorId");
                     b.HasIndex("PurchaseOrderId");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("CreatedByIdentityId");
+                    b.HasIndex("MatchedByIdentityId");
+                    b.HasIndex("ApprovedByIdentityId");
                     b.HasIndex("OrganizationId", "BranchId", "StatusCode", "InvoiceDate");
                     b.HasIndex("OrganizationId", "BranchId", "CreatedByIdentityId", "IdempotencyKey").IsUnique();
                     b.HasIndex("OrganizationId", "BranchId", "VendorId", "InvoiceNumber").IsUnique();

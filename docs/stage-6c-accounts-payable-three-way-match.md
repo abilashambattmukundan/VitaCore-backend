@@ -61,13 +61,17 @@ Implemented in the backend branch:
 - Three-way match operation against purchase-order lines and recorded goods receipts. Matching takes row locks on the referenced purchase-order lines while calculating cumulative invoiced quantities.
 - Exact unit and unit-price checks; unresolved mismatches leave the invoice in an exception state and block approval.
 - Creator-only invoice-line correction for draft/exception invoices, atomically replacing the lines and resetting the invoice to draft for a fresh match.
+- Explicit journal handoff from approved invoices to balanced draft journal entries, with debit allocations aggregated by ledger account, an active liability credit account, open-period validation and no automatic posting.
+- Immutable organization base-currency configuration; journal handoff is blocked for unconfigured organizations or invoices in another currency.
 - Creator cannot perform the matching review; approver must be distinct from both creator and matcher.
 - Permission policies for invoice read, capture, match and approval, plus audit events for capture, access, match and approval.
 
 Still open:
 - Persisted, line-specific exception records and authorized exception resolution; current correction endpoint replaces invoice lines but does not yet retain per-exception resolution history.
 - Configured tolerance rules and tax/rounding policy.
-- Accounting account mapping and balanced journal hand-off.
+- Persisted, line-specific exception records and authorized exception resolution.
+- Approved FX workflow for foreign-currency invoices; current handoff rejects currency mismatches.
+- Integration coverage for invoice capture/matching concurrency, journal mapping/SoD, and successful CI on the final latest commit.
 - PostgreSQL integration coverage for concurrent duplicate capture and concurrent over-invoicing, plus successful full CI on the latest commit.
 
 This checkpoint is progress, not the Stage 6C exit gate.

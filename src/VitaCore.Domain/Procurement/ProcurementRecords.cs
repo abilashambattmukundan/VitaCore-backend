@@ -360,6 +360,7 @@ public sealed class SupplierInvoice : Entity
     public DateTimeOffset? ApprovedAtUtc { get; private set; }
     public string? ApprovalReason { get; private set; }
     public int Version { get; private set; } = 1;
+    public Guid? JournalEntryId { get; private set; }
 
     public void SetTotals(decimal subtotal, decimal taxTotal)
     {
@@ -394,10 +395,13 @@ public sealed class SupplierInvoice : Entity
         Version++; MarkUpdated(ApprovedAtUtc);
     }
 
-    public void MarkJournalReady()
+    public void MarkJournalReady(Guid journalEntryId)
     {
         if (StatusCode != AccountsPayableStatuses.Approved)
             throw new InvalidOperationException("Only approved invoices can be handed to accounting.");
+        if (journalEntryId == Guid.Empty) throw new ArgumentException("A journal entry reference is required.", nameof(journalEntryId));
+        if (JournalEntryId.HasValue) throw new InvalidOperationException("Invoice already has an accounting journal.");
+        JournalEntryId = journalEntryId;
         StatusCode = AccountsPayableStatuses.JournalReady; Version++; MarkUpdated();
     }
 

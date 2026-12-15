@@ -54,9 +54,11 @@ public static class WorkforceEndpoints
 
     private static async Task<bool> HasBranchMembershipAsync(VitaCoreDbContext db,
         Guid organizationId, Guid branchId, Guid identityId, CancellationToken ct) =>
+        await db.ExternalIdentities.AnyAsync(identity => identity.Id == identityId && identity.IsActive, ct) &&
         await db.OrganizationMemberships.AnyAsync(x => x.OrganizationId == organizationId &&
             x.ExternalIdentityId == identityId && x.IsActive &&
-            db.BranchMemberships.Any(b => b.OrganizationMembershipId == x.Id && b.BranchId == branchId), ct);
+            db.BranchMemberships.Any(b => b.OrganizationMembershipId == x.Id &&
+                b.BranchId == branchId && b.IsActive), ct);
 
     private static async Task<bool> CanAccessAsync(HttpContext http, VitaCoreDbContext db,
         Guid organizationId, Guid branchId, CancellationToken ct)
@@ -242,6 +244,7 @@ public static class WorkforceEndpoints
         if (assignment is null || assignment.ShiftDate != request.AttendanceDate)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["shiftAssignmentId"] = ["An active shift assignment for the attendance date is required."] });
         var staff = await db.StaffProfiles.SingleOrDefaultAsync(x => x.Id == assignment.StaffProfileId &&
+            x.OrganizationId == organizationId && x.BranchId == branch &&
             x.StatusCode == WorkforceStatuses.Active, ct);
         if (staff is null) return Results.Conflict(new { code = "STAFF_NOT_ACTIVE" });
         var record = new AttendanceRecord(organizationId, branch, staff.Id, assignment.Id,

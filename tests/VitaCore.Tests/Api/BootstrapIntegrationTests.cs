@@ -807,6 +807,19 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         var replayedOrder = await replayResponse.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(replacementOrderId, replayedOrder.GetProperty("id").GetGuid());
 
+        using var replacementChainRequest = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/orders/{sourceOrderId}/replacement-chain",
+            organizationId, branchId);
+        var replacementChainResponse = await _client.SendAsync(replacementChainRequest);
+        Assert.Equal(HttpStatusCode.OK, replacementChainResponse.StatusCode);
+        var replacementChain = await replacementChainResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var chainOrders = replacementChain.GetProperty("orders").EnumerateArray().ToArray();
+        Assert.Equal(2, chainOrders.Length);
+        Assert.Equal(sourceOrderId, chainOrders[0].GetProperty("id").GetGuid());
+        Assert.Equal(replacementOrderId, chainOrders[1].GetProperty("id").GetGuid());
+        Assert.Contains(replacementChain.GetProperty("history").EnumerateArray(),
+            item => item.GetProperty("actionCode").GetString() == "ORDER_REPLACED");
+
         using var createOrder = CreatePatientRequest(HttpMethod.Post,
             $"/api/v1/organizations/{organizationId}/orders", organizationId, branchId,
             new { patientId = patient.Id, encounterId, orderNumber = "ORD-LAB-RESULT-1",

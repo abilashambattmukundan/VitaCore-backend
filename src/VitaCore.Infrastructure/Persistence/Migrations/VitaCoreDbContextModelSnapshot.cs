@@ -193,6 +193,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
                     b.HasIndex("BranchId");
                     b.HasIndex("RequisitionId");
+                    b.HasIndex("OrganizationId");
                     b.HasIndex("RequisitionId", "LineNumber").IsUnique();
                     b.ToTable("purchase_requisition_lines", "vitacore", t => { t.HasCheckConstraint("CK_purchase_requisition_lines_quantity", "\"Quantity\" > 0"); t.HasCheckConstraint("CK_purchase_requisition_lines_price", "\"EstimatedUnitPrice\" >= 0"); });
                 });
@@ -244,6 +245,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("BranchId");
                     b.HasIndex("PurchaseOrderId");
                     b.HasIndex("RequisitionLineId").IsUnique();
+                    b.HasIndex("OrganizationId");
                     b.HasIndex("PurchaseOrderId", "LineNumber").IsUnique();
                     b.ToTable("purchase_order_lines", "vitacore", t => { t.HasCheckConstraint("CK_purchase_order_lines_quantity", "\"OrderedQuantity\" > 0 AND \"ReceivedQuantity\" >= 0 AND \"ReceivedQuantity\" <= \"OrderedQuantity\""); t.HasCheckConstraint("CK_purchase_order_lines_price", "\"UnitPrice\" >= 0"); });
                 });
@@ -283,6 +285,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
                     b.HasIndex("BranchId");
                     b.HasIndex("PurchaseOrderLineId");
+                    b.HasIndex("OrganizationId");
                     b.HasIndex("GoodsReceiptId", "PurchaseOrderLineId").IsUnique();
                     b.ToTable("goods_receipt_lines", "vitacore", t => t.HasCheckConstraint("CK_goods_receipt_lines_quantity", "\"ReceivedQuantity\" > 0"));
                 });

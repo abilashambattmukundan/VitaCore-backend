@@ -348,6 +348,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                         t.HasCheckConstraint("CK_supplier_invoices_status", "\"StatusCode\" IN ('DRAFT','MATCHED','EXCEPTION','APPROVED','JOURNAL_READY','CANCELLED')");
                         t.HasCheckConstraint("CK_supplier_invoices_totals", "\"Subtotal\" >= 0 AND \"TaxTotal\" >= 0 AND \"InvoiceTotal\" = \"Subtotal\" + \"TaxTotal\"");
                         t.HasCheckConstraint("CK_supplier_invoices_version", "\"Version\" > 0");
+                        t.HasCheckConstraint("CK_supplier_invoices_dates", "\"DueDate\" >= \"InvoiceDate\"");
                     });
                 });
 
@@ -375,6 +376,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     {
                         t.HasCheckConstraint("CK_supplier_invoice_lines_quantity", "\"Quantity\" > 0");
                         t.HasCheckConstraint("CK_supplier_invoice_lines_price_tax", "\"UnitPrice\" >= 0 AND \"TaxAmount\" >= 0");
+                        t.HasCheckConstraint("CK_supplier_invoice_lines_number", "\"LineNumber\" > 0");
                     });
                 });
 

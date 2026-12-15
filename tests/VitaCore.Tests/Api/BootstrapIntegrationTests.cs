@@ -1239,8 +1239,10 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             organizationId = (await db.Organizations.SingleAsync()).Id;
             branchId = (await db.Branches.SingleAsync()).Id;
             actorId = (await db.ExternalIdentities.SingleAsync()).Id;
-            departmentCode = await db.ClinicalDepartments.Where(x => x.OrganizationId == organizationId &&
-                x.BranchId == branchId && x.IsActive).Select(x => x.DepartmentCode).FirstAsync();
+            var department = new ClinicalDepartment(organizationId, branchId, actorId,
+                "PROCUREMENT-TEST", "Procurement Test Department");
+            db.ClinicalDepartments.Add(department);
+            departmentCode = department.DepartmentCode;
             var adminMembership = await db.OrganizationMemberships.SingleAsync(x => x.OrganizationId == organizationId);
             var reviewer = new ExternalIdentity("integration-issuer-tenant", reviewerSubject,
                 "Procurement Reviewer", null);

@@ -2736,6 +2736,124 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("VitaCore.Domain.Workforce.StaffProfile", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateOnly>("JoinedOn").HasColumnType("date");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("DisplayName").IsRequired().HasMaxLength(160).HasColumnType("character varying(160)");
+                    b.Property<string>("EmployeeNumber").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)");
+                    b.Property<string>("EmploymentType").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<Guid>("ExternalIdentityId").HasColumnType("uuid");
+                    b.Property<string>("JobTitle").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<string>("StatusCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("ExternalIdentityId");
+                    b.HasIndex("OrganizationId", "BranchId", "EmployeeNumber").IsUnique();
+                    b.HasIndex("OrganizationId", "BranchId", "ExternalIdentityId").IsUnique();
+                    b.ToTable("staff_profiles", "vitacore", t => t.HasCheckConstraint("CK_staff_profiles_status", "\"StatusCode\" IN ('ACTIVE','ON_LEAVE','INACTIVE')"));
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Workforce.ShiftTemplate", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("DepartmentCode").HasMaxLength(60).HasColumnType("character varying(60)");
+                    b.Property<string>("DisplayName").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<TimeOnly>("EndsAt").HasColumnType("time without time zone");
+                    b.Property<bool>("IsActive").HasColumnType("boolean");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<string>("ShiftCode").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<TimeOnly>("StartsAt").HasColumnType("time without time zone");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("OrganizationId", "BranchId", "ShiftCode").IsUnique();
+                    b.ToTable("shift_templates", "vitacore");
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Workforce.ShiftAssignment", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("AssignedByIdentityId").HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<DateOnly>("ShiftDate").HasColumnType("date");
+                    b.Property<Guid>("ShiftTemplateId").HasColumnType("uuid");
+                    b.Property<Guid>("StaffProfileId").HasColumnType("uuid");
+                    b.Property<string>("StatusCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.HasIndex("AssignedByIdentityId");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("ShiftTemplateId");
+                    b.HasIndex("StaffProfileId");
+                    b.HasIndex("OrganizationId", "BranchId", "StaffProfileId", "ShiftDate").IsUnique();
+                    b.ToTable("shift_assignments", "vitacore", t => { t.HasCheckConstraint("CK_shift_assignments_status", "\"StatusCode\" IN ('SCHEDULED','CANCELLED')"); t.HasCheckConstraint("CK_shift_assignments_version", "\"Version\" > 0"); });
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Workforce.AttendanceRecord", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<DateOnly>("AttendanceDate").HasColumnType("date");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CheckedInAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset?>("CheckedOutAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<Guid>("RecordedByIdentityId").HasColumnType("uuid");
+                    b.Property<Guid>("ShiftAssignmentId").HasColumnType("uuid");
+                    b.Property<string>("SourceCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<Guid>("StaffProfileId").HasColumnType("uuid");
+                    b.Property<string>("StatusCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("RecordedByIdentityId");
+                    b.HasIndex("ShiftAssignmentId");
+                    b.HasIndex("StaffProfileId");
+                    b.HasIndex("OrganizationId", "BranchId", "RecordedByIdentityId", "IdempotencyKey").IsUnique();
+                    b.HasIndex("OrganizationId", "BranchId", "ShiftAssignmentId").IsUnique();
+                    b.ToTable("attendance_records", "vitacore", t => { t.HasCheckConstraint("CK_attendance_records_status", "\"StatusCode\" IN ('PRESENT','LATE','ABSENT')"); t.HasCheckConstraint("CK_attendance_records_checkout", "\"CheckedOutAtUtc\" IS NULL OR \"CheckedOutAtUtc\" >= \"CheckedInAtUtc\""); t.HasCheckConstraint("CK_attendance_records_version", "\"Version\" > 0"); });
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Workforce.WorkforceLeaveRequest", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateOnly>("EndsOn").HasColumnType("date");
+                    b.Property<string>("LeaveTypeCode").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<string>("Reason").IsRequired().HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<DateTimeOffset>("RequestedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("RequestedByIdentityId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset?>("ReviewedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid?>("ReviewedByIdentityId").HasColumnType("uuid");
+                    b.Property<string>("ReviewReason").HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<Guid>("StaffProfileId").HasColumnType("uuid");
+                    b.Property<DateOnly>("StartsOn").HasColumnType("date");
+                    b.Property<string>("StatusCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("RequestedByIdentityId");
+                    b.HasIndex("ReviewedByIdentityId");
+                    b.HasIndex("StaffProfileId");
+                    b.HasIndex("OrganizationId", "BranchId", "StaffProfileId", "StartsOn", "EndsOn");
+                    b.ToTable("workforce_leave_requests", "vitacore", t => { t.HasCheckConstraint("CK_workforce_leave_requests_status", "\"StatusCode\" IN ('PENDING','APPROVED','REJECTED')"); t.HasCheckConstraint("CK_workforce_leave_requests_dates", "\"EndsOn\" >= \"StartsOn\""); t.HasCheckConstraint("CK_workforce_leave_requests_version", "\"Version\" > 0"); });
+                });
+
             modelBuilder.Entity("VitaCore.Domain.Queue.PatientFlowQueueEntry", b =>
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
@@ -2824,6 +2942,46 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Queue.PatientFlowQueueEntry", null).WithMany().HasForeignKey("QueueEntryId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Workforce.StaffProfile", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ExternalIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Workforce.ShiftTemplate", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Workforce.ShiftAssignment", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("AssignedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Workforce.ShiftTemplate", null).WithMany().HasForeignKey("ShiftTemplateId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Workforce.StaffProfile", null).WithMany().HasForeignKey("StaffProfileId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Workforce.AttendanceRecord", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("RecordedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Workforce.ShiftAssignment", null).WithMany().HasForeignKey("ShiftAssignmentId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Workforce.StaffProfile", null).WithMany().HasForeignKey("StaffProfileId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Workforce.WorkforceLeaveRequest", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("RequestedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ReviewedByIdentityId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Workforce.StaffProfile", null).WithMany().HasForeignKey("StaffProfileId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
 #pragma warning restore 612, 618

@@ -614,6 +614,13 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(HttpStatusCode.Created, reconciliationResponse.StatusCode);
         var reconciliation = await reconciliationResponse.Content.ReadFromJsonAsync<JsonElement>();
         var reconciliationId = reconciliation.GetProperty("id").GetGuid();
+        await using (var permissionScope = _factory.Services.CreateAsyncScope())
+        {
+            var permissionDb = permissionScope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            var permission = await permissionDb.Permissions.SingleAsync(x => x.Code == "MEDICATION.RECONCILE_REVIEW");
+            var roleId = (await permissionDb.OrganizationMemberships.SingleAsync(x => x.OrganizationId == organizationId)).RoleId;
+            Assert.True(await permissionDb.RolePermissions.AnyAsync(x => x.RoleId == roleId && x.PermissionId == permission.Id));
+        }
 
         using var addStatement = CreatePatientRequest(HttpMethod.Post,
             patientPath + $"/medication-reconciliation/{reconciliationId}/statements", organizationId, branchId,
@@ -625,7 +632,9 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         using var review = CreatePatientRequest(HttpMethod.Post,
             patientPath + $"/medication-reconciliation/{reconciliationId}/review", organizationId, branchId,
             new { decisionCode = "MEDICATIONS_RECORDED" });
-        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(review)).StatusCode);
+        var reviewResponse = await _client.SendAsync(review);
+        Assert.True(reviewResponse.StatusCode == HttpStatusCode.OK,
+            $"Medication reconciliation review returned {(int)reviewResponse.StatusCode}: {await reviewResponse.Content.ReadAsStringAsync()}");
 
         using var addAfterReview = CreatePatientRequest(HttpMethod.Post,
             patientPath + $"/medication-reconciliation/{reconciliationId}/statements", organizationId, branchId,

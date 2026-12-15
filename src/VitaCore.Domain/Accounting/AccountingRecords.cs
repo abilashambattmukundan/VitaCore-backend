@@ -36,6 +36,10 @@ public sealed class LedgerAccount : Entity
         NormalBalanceCode = Required(normalBalanceCode, 8, nameof(normalBalanceCode)).ToUpperInvariant();
         if (NormalBalanceCode is not (AccountingStatuses.Debit or AccountingStatuses.Credit))
             throw new ArgumentException("Normal balance must be DEBIT or CREDIT.", nameof(normalBalanceCode));
+        var expectedNormalBalance = AccountTypeCode is AccountingStatuses.Asset or AccountingStatuses.Expense
+            ? AccountingStatuses.Debit : AccountingStatuses.Credit;
+        if (NormalBalanceCode != expectedNormalBalance)
+            throw new ArgumentException($"Account type {AccountTypeCode} requires {expectedNormalBalance} normal balance.", nameof(normalBalanceCode));
         CreatedByIdentityId = createdByIdentityId;
         IsActive = true;
     }

@@ -97,7 +97,7 @@ public static class AuthorizationPolicies
             Add(options, ShiftManage, "SHIFT.MANAGE");
             Add(options, AttendanceRead, "ATTENDANCE.READ", "ATTENDANCE.MANAGE");
             Add(options, AttendanceManage, "ATTENDANCE.MANAGE");
-            Add(options, LeaveReview, "WORKFORCE.LEAVE_REVIEW");
+            AddAll(options, LeaveReview, "WORKFORCE.LEAVE_REVIEW", "STAFF.READ");
         });
     }
 

@@ -12,6 +12,7 @@ public sealed record CreateStaffProfileRequest(Guid ExternalIdentityId, string E
 public sealed record CreateShiftTemplateRequest(string ShiftCode, string DisplayName,
     string StartsAt, string EndsAt, string? DepartmentCode);
 public sealed record CreateShiftAssignmentRequest(Guid StaffProfileId, Guid ShiftTemplateId, DateOnly ShiftDate);
+public sealed record CancelShiftAssignmentRequest(string Reason);
 public sealed record CreateAttendanceRequest(Guid ShiftAssignmentId, DateOnly AttendanceDate);
 public sealed record CreateLeaveRequest(Guid StaffProfileId, string LeaveTypeCode,
     DateOnly StartsOn, DateOnly EndsOn, string Reason);
@@ -181,7 +182,7 @@ public static class WorkforceEndpoints
     }
 
     private static async Task<IResult> CancelAssignmentAsync(Guid organizationId, Guid assignmentId,
-        HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+        CancelShiftAssignmentRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
     {
         if (!TryBranch(http, out var branch)) return Results.Forbid();
         var actor = await CurrentIdentityAsync(http, db, ct);
@@ -189,7 +190,7 @@ public static class WorkforceEndpoints
         var row = await db.ShiftAssignments.SingleOrDefaultAsync(x => x.Id == assignmentId &&
             x.OrganizationId == organizationId && x.BranchId == branch, ct);
         if (row is null) return Results.NotFound();
-        try { row.Cancel(); }
+        try { row.Cancel(request.Reason); }
         catch (InvalidOperationException ex) { return Results.Conflict(new { code = "SHIFT_NOT_CANCELLABLE", message = ex.Message }); }
         await AddAuditAsync(http, db, organizationId, actor.Value, "WORKFORCE_SHIFT_CANCELLED", "ShiftAssignment", row.Id);
         try { await db.SaveChangesAsync(ct); }

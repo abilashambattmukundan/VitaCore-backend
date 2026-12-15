@@ -18,8 +18,7 @@ public sealed class AccountingBaseCurrency : Migration
             REFERENCES "vitacore"."organizations" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_accounting_base_currencies_actor" FOREIGN KEY ("ConfiguredByIdentityId")
             REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
-          CONSTRAINT "CK_accounting_base_currencies_version" CHECK ("Version" > 0),
-          CONSTRAINT "CK_accounting_base_currencies_code" CHECK ("BaseCurrencyCode" ~ '^[A-Z]{3}$')
+          CONSTRAINT "CK_accounting_base_currencies_version" CHECK ("Version" > 0)
         );
         CREATE UNIQUE INDEX "IX_accounting_base_currencies_OrganizationId"
           ON "vitacore"."accounting_base_currencies" ("OrganizationId");

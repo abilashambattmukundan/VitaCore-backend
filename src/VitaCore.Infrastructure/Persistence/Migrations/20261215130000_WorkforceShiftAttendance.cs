@@ -39,7 +39,7 @@ public sealed class WorkforceShiftAttendance : Migration
           "Id" uuid PRIMARY KEY, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,
           "OrganizationId" uuid NOT NULL, "BranchId" uuid NOT NULL, "StaffProfileId" uuid NOT NULL,
           "ShiftTemplateId" uuid NOT NULL, "ShiftDate" date NOT NULL, "AssignedByIdentityId" uuid NOT NULL,
-          "StatusCode" varchar(24) NOT NULL, "Version" integer NOT NULL,
+          "StatusCode" varchar(24) NOT NULL, "CancellationReason" varchar(1000) NULL, "Version" integer NOT NULL,
           CONSTRAINT "FK_shift_assignments_staff" FOREIGN KEY ("StaffProfileId") REFERENCES "vitacore"."staff_profiles" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_shift_assignments_template" FOREIGN KEY ("ShiftTemplateId") REFERENCES "vitacore"."shift_templates" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_shift_assignments_actor" FOREIGN KEY ("AssignedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,

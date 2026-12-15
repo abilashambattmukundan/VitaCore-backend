@@ -12,6 +12,7 @@
 - Posting requires at least two lines, equal positive debit/credit totals, active same-branch accounts and an open fiscal period containing the journal date.
 - Posted journals are immutable through the API. Posting retries return the already-posted entry.
 - Reversals are separate posted journals with debit/credit sides swapped, mandatory reason, source linkage, idempotency and single-reversal protection.
+- Trial balance aggregates posted journal lines by active ledger account for a selected branch fiscal period and reports total debit/credit equality.
 - Period close is blocked while draft journals remain.
 - Read and write access is branch-scoped and audited.
 - Permissions: ACCOUNT.READ/MANAGE, PERIOD.READ/MANAGE, JOURNAL.READ/CREATE/POST/REVERSE.

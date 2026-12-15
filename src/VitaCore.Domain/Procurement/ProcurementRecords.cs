@@ -172,7 +172,7 @@ public sealed class PurchaseOrder : Entity
     private PurchaseOrder() { }
     public PurchaseOrder(Guid organizationId, Guid branchId, Guid requisitionId, Guid vendorId,
         string purchaseOrderNumber, DateOnly expectedDeliveryDate, Guid createdByIdentityId,
-        string idempotencyKey)
+        string idempotencyKey, string currencyCode)
     {
         if (organizationId == Guid.Empty || branchId == Guid.Empty || requisitionId == Guid.Empty ||
             vendorId == Guid.Empty || createdByIdentityId == Guid.Empty)
@@ -181,6 +181,9 @@ public sealed class PurchaseOrder : Entity
         PurchaseOrderNumber = Required(purchaseOrderNumber, 48, nameof(purchaseOrderNumber)).ToUpperInvariant();
         ExpectedDeliveryDate = expectedDeliveryDate; CreatedByIdentityId = createdByIdentityId;
         IdempotencyKey = Required(idempotencyKey, 120, nameof(idempotencyKey));
+        CurrencyCode = Required(currencyCode, 3, nameof(currencyCode)).ToUpperInvariant();
+        if (CurrencyCode.Length != 3 || CurrencyCode.Any(c => c is < 'A' or > 'Z'))
+            throw new ArgumentException("Currency must be a three-letter ISO currency code.", nameof(currencyCode));
         StatusCode = ProcurementStatuses.Draft; Version = 1;
     }
     public Guid OrganizationId { get; private set; }
@@ -191,6 +194,7 @@ public sealed class PurchaseOrder : Entity
     public DateOnly ExpectedDeliveryDate { get; private set; }
     public Guid CreatedByIdentityId { get; private set; }
     public string IdempotencyKey { get; private set; } = string.Empty;
+    public string? CurrencyCode { get; private set; }
     public string StatusCode { get; private set; } = ProcurementStatuses.Draft;
     public Guid? IssuedByIdentityId { get; private set; }
     public DateTimeOffset? IssuedAtUtc { get; private set; }

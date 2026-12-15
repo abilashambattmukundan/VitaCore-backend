@@ -737,6 +737,7 @@ public static class ProcurementEndpoints
                 x.InvoiceId == invoice.Id && x.OrganizationId == organizationId && x.BranchId == branch)
                 .OrderBy(x => x.LineNumber).ToListAsync(ct);
             var same = request.Lines is not null && request.Lines.Count == invoiceLinesForReplay.Count &&
+                request.Lines.Select(x => x.InvoiceLineId).Distinct().Count() == request.Lines.Count &&
                 prior.FiscalPeriodId == request.FiscalPeriodId &&
                 prior.JournalNumber == request.JournalNumber.Trim().ToUpperInvariant() &&
                 prior.JournalDate == request.JournalDate;

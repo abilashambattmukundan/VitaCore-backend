@@ -2781,6 +2781,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
                     b.Property<Guid>("AssignedByIdentityId").HasColumnType("uuid");
+                    b.Property<string>("CancellationReason").HasMaxLength(1000).HasColumnType("character varying(1000)");
                     b.Property<Guid>("BranchId").HasColumnType("uuid");
                     b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<Guid>("OrganizationId").HasColumnType("uuid");

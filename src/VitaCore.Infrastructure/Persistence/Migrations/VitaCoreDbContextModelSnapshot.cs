@@ -282,6 +282,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasOne("VitaCore.Domain.Procurement.ProcurementVendor", null).WithMany().HasForeignKey("VendorId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Procurement.PurchaseOrder", null).WithMany().HasForeignKey("PurchaseOrderId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Accounting.JournalEntry", null).WithMany().HasForeignKey("JournalEntryId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("VitaCore.Domain.Accounting.JournalEntry", null).WithMany().HasForeignKey("JournalEntryId").OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("CreatedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("MatchedByIdentityId").OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ApprovedByIdentityId").OnDelete(DeleteBehavior.Restrict);
@@ -333,6 +334,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("MatchedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<Guid>("OrganizationId").HasColumnType("uuid");
                     b.Property<Guid>("PurchaseOrderId").HasColumnType("uuid");
+                    b.Property<Guid?>("JournalEntryId").HasColumnType("uuid");
                     b.Property<decimal>("Subtotal").HasPrecision(18, 2).HasColumnType("numeric(18,2)");
                     b.Property<decimal>("TaxTotal").HasPrecision(18, 2).HasColumnType("numeric(18,2)");
                     b.Property<string>("StatusCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");

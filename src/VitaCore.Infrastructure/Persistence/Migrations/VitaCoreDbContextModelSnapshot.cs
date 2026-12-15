@@ -282,7 +282,6 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasOne("VitaCore.Domain.Procurement.ProcurementVendor", null).WithMany().HasForeignKey("VendorId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Procurement.PurchaseOrder", null).WithMany().HasForeignKey("PurchaseOrderId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Accounting.JournalEntry", null).WithMany().HasForeignKey("JournalEntryId").OnDelete(DeleteBehavior.Restrict);
-                    b.HasOne("VitaCore.Domain.Accounting.JournalEntry", null).WithMany().HasForeignKey("JournalEntryId").OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("CreatedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("MatchedByIdentityId").OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ApprovedByIdentityId").OnDelete(DeleteBehavior.Restrict);

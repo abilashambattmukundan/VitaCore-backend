@@ -9,32 +9,37 @@ namespace VitaCore.Infrastructure.Persistence.Migrations;
 public sealed class AccountsPayablePermissionCatalog : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
-        WITH permission_data("Code", "Description") AS (
-          VALUES
-            ('SUPPLIER_INVOICE.READ', 'Read branch supplier invoices and their matching status.'),
-            ('SUPPLIER_INVOICE.CAPTURE', 'Capture and correct draft supplier invoices.'),
-            ('SUPPLIER_INVOICE.MATCH', 'Run purchase-order and goods-receipt invoice matching.'),
-            ('SUPPLIER_INVOICE.APPROVE', 'Approve fully matched supplier invoices independently.'),
-            ('SUPPLIER_INVOICE.JOURNAL_HANDOFF', 'Create a balanced draft accounting journal from an approved supplier invoice.')
-        )
-        INSERT INTO "vitacore"."permissions" ("Id", "CreatedAtUtc", "UpdatedAtUtc", "Code", "Description")
-        SELECT gen_random_uuid(), now(), NULL, "Code", "Description"
-        FROM permission_data
-        ON CONFLICT ("Code") DO NOTHING;
+        DO $$
+        BEGIN
+          IF EXISTS (SELECT 1 FROM "vitacore"."organizations") THEN
+            WITH permission_data("Code", "Description") AS (
+              VALUES
+                ('SUPPLIER_INVOICE.READ', 'Read branch supplier invoices and their matching status.'),
+                ('SUPPLIER_INVOICE.CAPTURE', 'Capture and correct draft supplier invoices.'),
+                ('SUPPLIER_INVOICE.MATCH', 'Run purchase-order and goods-receipt invoice matching.'),
+                ('SUPPLIER_INVOICE.APPROVE', 'Approve fully matched supplier invoices independently.'),
+                ('SUPPLIER_INVOICE.JOURNAL_HANDOFF', 'Create a balanced draft accounting journal from an approved supplier invoice.')
+            )
+            INSERT INTO "vitacore"."permissions" ("Id", "CreatedAtUtc", "UpdatedAtUtc", "Code", "Description")
+            SELECT gen_random_uuid(), now(), NULL, "Code", "Description"
+            FROM permission_data
+            ON CONFLICT ("Code") DO NOTHING;
 
-        INSERT INTO "vitacore"."role_permissions" ("RoleId", "PermissionId")
-        SELECT r."Id", p."Id"
-        FROM "vitacore"."roles" r
-        CROSS JOIN "vitacore"."permissions" p
-        WHERE r."Code" = 'ORGANIZATION_ADMIN'
-          AND p."Code" IN (
-            'SUPPLIER_INVOICE.READ',
-            'SUPPLIER_INVOICE.CAPTURE',
-            'SUPPLIER_INVOICE.MATCH',
-            'SUPPLIER_INVOICE.APPROVE',
-            'SUPPLIER_INVOICE.JOURNAL_HANDOFF'
-          )
-        ON CONFLICT ("RoleId", "PermissionId") DO NOTHING;
+            INSERT INTO "vitacore"."role_permissions" ("RoleId", "PermissionId")
+            SELECT r."Id", p."Id"
+            FROM "vitacore"."roles" r
+            CROSS JOIN "vitacore"."permissions" p
+            WHERE r."Code" = 'ORGANIZATION_ADMIN'
+              AND p."Code" IN (
+                'SUPPLIER_INVOICE.READ',
+                'SUPPLIER_INVOICE.CAPTURE',
+                'SUPPLIER_INVOICE.MATCH',
+                'SUPPLIER_INVOICE.APPROVE',
+                'SUPPLIER_INVOICE.JOURNAL_HANDOFF'
+              )
+            ON CONFLICT ("RoleId", "PermissionId") DO NOTHING;
+          END IF;
+        END $$;
         """);
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""

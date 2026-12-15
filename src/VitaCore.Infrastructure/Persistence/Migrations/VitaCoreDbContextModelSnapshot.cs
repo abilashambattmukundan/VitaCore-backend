@@ -38,8 +38,10 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("ConfiguredByIdentityId");
                     b.HasIndex("OrganizationId").IsUnique();
                     b.ToTable("accounting_base_currencies", "vitacore", t =>
+                    {
                         t.HasCheckConstraint("CK_accounting_base_currencies_version", "\"Version\" > 0");
-                        t.HasCheckConstraint("CK_accounting_base_currencies_code", "\"BaseCurrencyCode\" ~ '^[A-Z]{3});
+                        t.HasCheckConstraint("CK_accounting_base_currencies_code", "\"BaseCurrencyCode\" ~ '^[A-Z]{3}$'");
+                    });
                 });
 
             modelBuilder.Entity("VitaCore.Domain.Accounting.AccountingBaseCurrency", b =>

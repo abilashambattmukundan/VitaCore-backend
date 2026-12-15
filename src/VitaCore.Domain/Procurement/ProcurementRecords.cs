@@ -302,3 +302,138 @@ public sealed class GoodsReceiptLine : Entity
     public Guid PurchaseOrderLineId { get; private set; }
     public decimal ReceivedQuantity { get; private set; }
 }
+
+
+public static class AccountsPayableStatuses
+{
+    public const string Draft = "DRAFT";
+    public const string Matched = "MATCHED";
+    public const string Exception = "EXCEPTION";
+    public const string Approved = "APPROVED";
+    public const string JournalReady = "JOURNAL_READY";
+    public const string Cancelled = "CANCELLED";
+}
+
+/// <summary>
+/// Supplier invoice header. Matching and approval are separate transitions; no payment is initiated here.
+/// </summary>
+public sealed class SupplierInvoice : Entity
+{
+    private SupplierInvoice() { }
+
+    public SupplierInvoice(Guid organizationId, Guid branchId, Guid vendorId, string invoiceNumber,
+        DateOnly invoiceDate, DateOnly dueDate, string currencyCode, Guid createdByIdentityId,
+        string idempotencyKey)
+    {
+        if (organizationId == Guid.Empty || branchId == Guid.Empty || vendorId == Guid.Empty ||
+            createdByIdentityId == Guid.Empty) throw new ArgumentException("Organization, branch, vendor and actor are required.");
+        if (dueDate < invoiceDate) throw new ArgumentException("Due date cannot precede invoice date.");
+        OrganizationId = organizationId; BranchId = branchId; VendorId = vendorId;
+        InvoiceNumber = Required(invoiceNumber, 64, nameof(invoiceNumber)).ToUpperInvariant();
+        InvoiceDate = invoiceDate; DueDate = dueDate;
+        CurrencyCode = Required(currencyCode, 3, nameof(currencyCode)).ToUpperInvariant();
+        if (CurrencyCode.Length != 3 || CurrencyCode.Any(c => c is < 'A' or > 'Z'))
+            throw new ArgumentException("Currency must be a three-letter ISO currency code.", nameof(currencyCode));
+        CreatedByIdentityId = createdByIdentityId;
+        IdempotencyKey = Required(idempotencyKey, 120, nameof(idempotencyKey));
+        StatusCode = AccountsPayableStatuses.Draft;
+        Version = 1;
+    }
+
+    public Guid OrganizationId { get; private set; }
+    public Guid BranchId { get; private set; }
+    public Guid VendorId { get; private set; }
+    public string InvoiceNumber { get; private set; } = string.Empty;
+    public DateOnly InvoiceDate { get; private set; }
+    public DateOnly DueDate { get; private set; }
+    public string CurrencyCode { get; private set; } = string.Empty;
+    public Guid CreatedByIdentityId { get; private set; }
+    public string IdempotencyKey { get; private set; } = string.Empty;
+    public string StatusCode { get; private set; } = AccountsPayableStatuses.Draft;
+    public decimal Subtotal { get; private set; }
+    public decimal TaxTotal { get; private set; }
+    public decimal InvoiceTotal { get; private set; }
+    public Guid? MatchedByIdentityId { get; private set; }
+    public DateTimeOffset? MatchedAtUtc { get; private set; }
+    public Guid? ApprovedByIdentityId { get; private set; }
+    public DateTimeOffset? ApprovedAtUtc { get; private set; }
+    public string? ApprovalReason { get; private set; }
+    public int Version { get; private set; } = 1;
+
+    public void SetTotals(decimal subtotal, decimal taxTotal)
+    {
+        if (StatusCode != AccountsPayableStatuses.Draft) throw new InvalidOperationException("Only draft invoices can be edited.");
+        if (subtotal < 0 || taxTotal < 0 || decimal.Round(subtotal, 2) != subtotal || decimal.Round(taxTotal, 2) != taxTotal)
+            throw new ArgumentException("Invoice totals must be non-negative and use at most two decimal places.");
+        Subtotal = subtotal; TaxTotal = taxTotal; InvoiceTotal = subtotal + taxTotal;
+        Version++; MarkUpdated();
+    }
+
+    public void MarkMatched(Guid matcherId, bool hasUnresolvedExceptions, DateTimeOffset? now = null)
+    {
+        if (StatusCode is not (AccountsPayableStatuses.Draft or AccountsPayableStatuses.Exception))
+            throw new InvalidOperationException("Only draft or exception invoices can be matched.");
+        if (matcherId == Guid.Empty) throw new ArgumentException("Matcher is required.");
+        MatchedByIdentityId = matcherId; MatchedAtUtc = now ?? DateTimeOffset.UtcNow;
+        StatusCode = hasUnresolvedExceptions ? AccountsPayableStatuses.Exception : AccountsPayableStatuses.Matched;
+        Version++; MarkUpdated(MatchedAtUtc);
+    }
+
+    public void Approve(Guid approverId, string reason, DateTimeOffset? now = null)
+    {
+        if (StatusCode != AccountsPayableStatuses.Matched)
+            throw new InvalidOperationException("Only fully matched invoices can be approved.");
+        if (approverId == Guid.Empty || approverId == CreatedByIdentityId || approverId == MatchedByIdentityId)
+            throw new InvalidOperationException("Invoice approval requires an identity separate from creator and matcher.");
+        ApprovalReason = Required(reason, 1000, nameof(reason));
+        ApprovedByIdentityId = approverId; ApprovedAtUtc = now ?? DateTimeOffset.UtcNow;
+        StatusCode = AccountsPayableStatuses.Approved;
+        Version++; MarkUpdated(ApprovedAtUtc);
+    }
+
+    public void MarkJournalReady()
+    {
+        if (StatusCode != AccountsPayableStatuses.Approved)
+            throw new InvalidOperationException("Only approved invoices can be handed to accounting.");
+        StatusCode = AccountsPayableStatuses.JournalReady; Version++; MarkUpdated();
+    }
+
+    private static string Required(string value, int max, string name) =>
+        string.IsNullOrWhiteSpace(value) || value.Trim().Length > max
+            ? throw new ArgumentException($"A value up to {max} characters is required.", name) : value.Trim();
+}
+
+/// <summary>One supplier invoice line linked to the originating purchase-order line.</summary>
+public sealed class SupplierInvoiceLine : Entity
+{
+    private SupplierInvoiceLine() { }
+    public SupplierInvoiceLine(Guid organizationId, Guid branchId, Guid invoiceId, Guid purchaseOrderLineId,
+        int lineNumber, string description, decimal quantity, string unitCode, decimal unitPrice, decimal taxAmount)
+    {
+        if (organizationId == Guid.Empty || branchId == Guid.Empty || invoiceId == Guid.Empty || purchaseOrderLineId == Guid.Empty)
+            throw new ArgumentException("Organization, branch, invoice and PO line are required.");
+        if (lineNumber < 1 || quantity <= 0 || decimal.Round(quantity, 3) != quantity ||
+            unitPrice < 0 || decimal.Round(unitPrice, 2) != unitPrice ||
+            taxAmount < 0 || decimal.Round(taxAmount, 2) != taxAmount)
+            throw new ArgumentException("Invoice line quantity, price or tax is invalid.");
+        OrganizationId = organizationId; BranchId = branchId; InvoiceId = invoiceId;
+        PurchaseOrderLineId = purchaseOrderLineId; LineNumber = lineNumber;
+        Description = Required(description, 240, nameof(description));
+        Quantity = quantity; UnitCode = Required(unitCode, 24, nameof(unitCode)).ToUpperInvariant();
+        UnitPrice = unitPrice; TaxAmount = taxAmount;
+    }
+    public Guid OrganizationId { get; private set; }
+    public Guid BranchId { get; private set; }
+    public Guid InvoiceId { get; private set; }
+    public Guid PurchaseOrderLineId { get; private set; }
+    public int LineNumber { get; private set; }
+    public string Description { get; private set; } = string.Empty;
+    public decimal Quantity { get; private set; }
+    public string UnitCode { get; private set; } = string.Empty;
+    public decimal UnitPrice { get; private set; }
+    public decimal TaxAmount { get; private set; }
+    public decimal LineSubtotal => decimal.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero);
+    private static string Required(string value, int max, string name) =>
+        string.IsNullOrWhiteSpace(value) || value.Trim().Length > max
+            ? throw new ArgumentException($"A value up to {max} characters is required.", name) : value.Trim();
+}

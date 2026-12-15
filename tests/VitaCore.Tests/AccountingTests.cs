@@ -6,6 +6,16 @@ namespace VitaCore.Tests;
 public sealed class AccountingTests
 {
     [Fact]
+    public void Organization_base_currency_requires_explicit_three_letter_code_and_actor()
+    {
+        Assert.Throws<ArgumentException>(() => new AccountingBaseCurrency(Guid.NewGuid(), "IN", Guid.NewGuid()));
+        Assert.Throws<ArgumentException>(() => new AccountingBaseCurrency(Guid.Empty, "INR", Guid.NewGuid()));
+        var setting = new AccountingBaseCurrency(Guid.NewGuid(), "INR", Guid.NewGuid());
+        Assert.Equal("INR", setting.BaseCurrencyCode);
+        Assert.Equal(1, setting.Version);
+    }
+
+    [Fact]
     public void Ledger_account_enforces_normal_balance_by_account_type()
     {
         Assert.Throws<ArgumentException>(() => new LedgerAccount(Guid.NewGuid(), Guid.NewGuid(),

@@ -1325,6 +1325,10 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         var orderLineId = order.GetProperty("lines")[0].GetProperty("id").GetGuid();
         Assert.Equal("DRAFT", order.GetProperty("statusCode").GetString());
 
+        using var selfIssueOrder = CreatePatientRequest(HttpMethod.Post,
+            $"{ordersPath}/{orderId}/issue", organizationId, branchId, new { note = "Creator cannot issue own order." });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(selfIssueOrder)).StatusCode);
+
         using var issueOrder = CreatePatientRequest(HttpMethod.Post,
             $"{ordersPath}/{orderId}/issue", organizationId, branchId, new { note = "Purchase order authorized." });
         issueOrder.Headers.Add("X-Test-Subject", reviewerSubject);

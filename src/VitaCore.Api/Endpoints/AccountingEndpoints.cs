@@ -162,8 +162,7 @@ public static class AccountingEndpoints
         if (!actor.HasValue) return Results.Forbid();
         var setting = await db.AccountingBaseCurrencies.AsNoTracking().SingleOrDefaultAsync(x =>
             x.OrganizationId == organizationId, ct);
-        return setting is null ? Results.NotFound(new { code = "ACCOUNTING_BASE_CURRENCY_NOT_CONFIGURED" }) :
-            Results.Ok(new { setting.BaseCurrencyCode, setting.ConfiguredByIdentityId, setting.ConfiguredAtUtc, setting.Version });
+        return Results.Ok(new { BaseCurrencyCode = setting?.BaseCurrencyCode, ConfiguredByIdentityId = setting?.ConfiguredByIdentityId, ConfiguredAtUtc = setting?.ConfiguredAtUtc, Version = setting?.Version });
     }
 
     private static async Task<IResult> SetBaseCurrencyAsync(Guid organizationId,

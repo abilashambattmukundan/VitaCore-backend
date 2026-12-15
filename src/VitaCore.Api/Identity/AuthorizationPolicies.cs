@@ -43,6 +43,13 @@ public static class AuthorizationPolicies
     public const string QueueCallNext = "queue.callnext";
     public const string QueueManage = "queue.manage";
     public const string QueueTriage = "queue.triage";
+    public const string StaffRead = "workforce.staff.read";
+    public const string StaffManage = "workforce.staff.manage";
+    public const string ShiftRead = "workforce.shift.read";
+    public const string ShiftManage = "workforce.shift.manage";
+    public const string AttendanceRead = "workforce.attendance.read";
+    public const string AttendanceManage = "workforce.attendance.manage";
+    public const string LeaveReview = "workforce.leave.review";
 
     public static void AddVitaCorePolicies(this IServiceCollection services)
     {
@@ -84,6 +91,13 @@ public static class AuthorizationPolicies
             AddAll(options, QueueCallNext, "QUEUE.CALL_NEXT", "PATIENT.READ", "DEPARTMENT.READ");
             AddAll(options, QueueManage, "QUEUE.MANAGE", "PATIENT.READ", "DEPARTMENT.READ");
             AddAll(options, QueueTriage, "QUEUE.TRIAGE", "PATIENT.READ", "DEPARTMENT.READ");
+            Add(options, StaffRead, "STAFF.READ", "STAFF.MANAGE");
+            Add(options, StaffManage, "STAFF.MANAGE");
+            Add(options, ShiftRead, "SHIFT.READ", "SHIFT.MANAGE");
+            Add(options, ShiftManage, "SHIFT.MANAGE");
+            Add(options, AttendanceRead, "ATTENDANCE.READ", "ATTENDANCE.MANAGE");
+            Add(options, AttendanceManage, "ATTENDANCE.MANAGE");
+            Add(options, LeaveReview, "WORKFORCE.LEAVE_REVIEW");
         });
     }
 

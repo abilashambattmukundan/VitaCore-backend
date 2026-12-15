@@ -1187,6 +1187,15 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(HttpStatusCode.OK, replayReverseResponse.StatusCode);
         Assert.Equal(reversalId, (await replayReverseResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
 
+        using var trialBalance = CreatePatientRequest(HttpMethod.Get,
+            $"/api/v1/organizations/{organizationId}/accounting/reports/trial-balance?fiscalPeriodId={periodId}",
+            organizationId, branchId);
+        var trialBalanceResponse = await _client.SendAsync(trialBalance);
+        Assert.Equal(HttpStatusCode.OK, trialBalanceResponse.StatusCode);
+        var trial = await trialBalanceResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(trial.GetProperty("isBalanced").GetBoolean());
+        Assert.Equal(trial.GetProperty("debitTotal").GetDecimal(), trial.GetProperty("creditTotal").GetDecimal());
+
         using var duplicateReverse = CreatePatientRequest(HttpMethod.Post,
             $"{journalPath}/{journalId}/reverse", organizationId, branchId,
             new { fiscalPeriodId = periodId, journalNumber = "JRN-DEC-001-R2",

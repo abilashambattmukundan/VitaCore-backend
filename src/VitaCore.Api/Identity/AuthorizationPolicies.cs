@@ -73,6 +73,7 @@ public static class AuthorizationPolicies
     public const string SupplierInvoiceCapture = "procurement.invoice.capture";
     public const string SupplierInvoiceMatch = "procurement.invoice.match";
     public const string SupplierInvoiceApprove = "procurement.invoice.approve";
+    public const string SupplierInvoiceJournalHandoff = "procurement.invoice.journal-handoff";
 
     public static void AddVitaCorePolicies(this IServiceCollection services)
     {
@@ -144,6 +145,7 @@ public static class AuthorizationPolicies
             Add(options, SupplierInvoiceCapture, "SUPPLIER_INVOICE.CAPTURE");
             Add(options, SupplierInvoiceMatch, "SUPPLIER_INVOICE.MATCH");
             AddAll(options, SupplierInvoiceApprove, "SUPPLIER_INVOICE.APPROVE", "PROCUREMENT.READ");
+            AddAll(options, SupplierInvoiceJournalHandoff, "SUPPLIER_INVOICE.JOURNAL_HANDOFF", "JOURNAL.CREATE", "ACCOUNT.READ");
         });
     }
 

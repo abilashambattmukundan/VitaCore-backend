@@ -26,10 +26,10 @@ public sealed class WorkforceTests
     {
         var assignment = new ShiftAssignment(Guid.NewGuid(), Guid.NewGuid(),
             Guid.NewGuid(), Guid.NewGuid(), new DateOnly(2026, 12, 15), Guid.NewGuid());
-        assignment.Cancel();
+        assignment.Cancel("Coverage changed.");
         Assert.Equal(WorkforceStatuses.Cancelled, assignment.StatusCode);
         Assert.Equal(2, assignment.Version);
-        Assert.Throws<InvalidOperationException>(() => assignment.Cancel());
+        Assert.Throws<InvalidOperationException>(() => assignment.Cancel("Duplicate cancellation."));
     }
 
     [Fact]

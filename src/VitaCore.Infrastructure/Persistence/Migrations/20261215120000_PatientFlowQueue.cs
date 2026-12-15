@@ -31,6 +31,7 @@ public sealed class PatientFlowQueue : Migration
           "IdempotencyKey" varchar(120) NOT NULL, "PriorityCode" varchar(16) NOT NULL, "StatusCode" varchar(32) NOT NULL,
           "CheckedInAtUtc" timestamptz NOT NULL, "CalledAtUtc" timestamptz NULL, "StartedAtUtc" timestamptz NULL,
           "CompletedAtUtc" timestamptz NULL, "CancelledAtUtc" timestamptz NULL, "PausedAtUtc" timestamptz NULL,
+          "TotalPausedSeconds" integer NOT NULL DEFAULT 0,
           "Version" integer NOT NULL,
           CONSTRAINT "FK_patient_flow_queue_entries_department" FOREIGN KEY ("DepartmentId") REFERENCES "vitacore"."clinical_departments" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_patient_flow_queue_entries_patient" FOREIGN KEY ("PatientId") REFERENCES "vitacore"."patients" ("Id") ON DELETE RESTRICT,
@@ -40,6 +41,7 @@ public sealed class PatientFlowQueue : Migration
           CONSTRAINT "CK_patient_flow_queue_entries_status" CHECK ("StatusCode" IN ('WAITING','CALLED','IN_CONSULTATION','PAUSED','COMPLETED','CANCELLED')),
           CONSTRAINT "CK_patient_flow_queue_entries_priority" CHECK ("PriorityCode" IN ('ROUTINE','PRIORITY','URGENT')),
           CONSTRAINT "CK_patient_flow_queue_entries_number" CHECK ("QueueNumber" > 0),
+          CONSTRAINT "CK_patient_flow_queue_entries_paused_seconds" CHECK ("TotalPausedSeconds" >= 0),
           CONSTRAINT "CK_patient_flow_queue_entries_version" CHECK ("Version" > 0)
         );
         CREATE UNIQUE INDEX "IX_patient_flow_queue_entries_OrganizationId_BranchId_DepartmentId_Token" ON "vitacore"."patient_flow_queue_entries" ("OrganizationId","BranchId","DepartmentId","Token");

@@ -35,7 +35,7 @@ public static class PatientMedicationSafetyEndpoints
         group.MapPost("/allergy-reconciliation/{reconciliationId:guid}/review", ReviewAllergyReconciliationAsync).RequireAuthorization(AuthorizationPolicies.AllergyVerify);
         group.MapGet("/medication-reconciliation", ListReconciliationsAsync).RequireAuthorization(AuthorizationPolicies.MedicationReconcile);
         group.MapPost("/medication-reconciliation", CreateReconciliationAsync).RequireAuthorization(AuthorizationPolicies.MedicationReconcile);
-        group.MapPost("/medication-reconciliation/{reconciliationId:guid}/review", ReviewReconciliationAsync).RequireAuthorization(AuthorizationPolicies.MedicationReconcile);
+        group.MapPost("/medication-reconciliation/{reconciliationId:guid}/review", ReviewReconciliationAsync).RequireAuthorization(AuthorizationPolicies.MedicationReconcileReview);
         group.MapGet("/medication-reconciliation/{reconciliationId:guid}/statements", ListMedicationStatementsAsync).RequireAuthorization(AuthorizationPolicies.MedicationReconcile);
         group.MapPost("/medication-reconciliation/{reconciliationId:guid}/statements", AddMedicationStatementAsync).RequireAuthorization(AuthorizationPolicies.MedicationReconcile);
         return endpoints;

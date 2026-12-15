@@ -50,6 +50,13 @@ public static class PlatformBootstrapEndpoints
         ("DEPARTMENT.READ","Read branch clinical departments."),
         ("DEPARTMENT.MANAGE","Create departments and manage department memberships."),
         ("ORDER.DEPARTMENT_QUEUE_READ","Read orders assigned to a department of which the actor is an active member."),
+        ("STAFF.READ","Read branch staff profiles."),
+        ("STAFF.MANAGE","Create and manage staff profiles."),
+        ("SHIFT.READ","Read shift templates and roster assignments."),
+        ("SHIFT.MANAGE","Create shift templates and assign or cancel shifts."),
+        ("ATTENDANCE.READ","Read branch attendance records."),
+        ("ATTENDANCE.MANAGE","Record manual staff check-in and check-out."),
+        ("WORKFORCE.LEAVE_REVIEW","Review leave requests submitted by other staff members."),
         
     ];
     public static IEndpointRouteBuilder MapPlatformBootstrapEndpoints(this IEndpointRouteBuilder endpoints)

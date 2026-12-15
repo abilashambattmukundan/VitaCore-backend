@@ -28,6 +28,7 @@ public sealed record CreateSupplierInvoiceRequest(Guid PurchaseOrderId, string I
     DateOnly InvoiceDate, DateOnly DueDate, string CurrencyCode,
     IReadOnlyList<CreateSupplierInvoiceLineRequest> Lines);
 public sealed record ApproveSupplierInvoiceRequest(string Reason);
+public sealed record ReplaceSupplierInvoiceLinesRequest(IReadOnlyList<CreateSupplierInvoiceLineRequest> Lines);
 
 public static class ProcurementEndpoints
 {
@@ -49,6 +50,7 @@ public static class ProcurementEndpoints
         group.MapPost("/goods-receipts", CreateGoodsReceiptAsync).RequireAuthorization(AuthorizationPolicies.GoodsReceiptRecord);
         group.MapGet("/invoices", ListSupplierInvoicesAsync).RequireAuthorization(AuthorizationPolicies.SupplierInvoiceRead);
         group.MapPost("/invoices", CreateSupplierInvoiceAsync).RequireAuthorization(AuthorizationPolicies.SupplierInvoiceCapture);
+        group.MapPut("/invoices/{invoiceId:guid}/lines", ReplaceSupplierInvoiceLinesAsync).RequireAuthorization(AuthorizationPolicies.SupplierInvoiceCapture);
         group.MapPost("/invoices/{invoiceId:guid}/match", MatchSupplierInvoiceAsync).RequireAuthorization(AuthorizationPolicies.SupplierInvoiceMatch);
         group.MapPost("/invoices/{invoiceId:guid}/approve", ApproveSupplierInvoiceAsync).RequireAuthorization(AuthorizationPolicies.SupplierInvoiceApprove);
         return endpoints;
@@ -578,6 +580,54 @@ public static class ProcurementEndpoints
         catch (DbUpdateException) { return Results.Conflict(new { code = "SUPPLIER_INVOICE_DUPLICATE_OR_CONFLICT" }); }
         return Results.Created($"/api/v1/organizations/{organizationId}/procurement/invoices/{invoice.Id}",
             await MapSupplierInvoiceAsync(invoice, db, ct));
+    }
+
+
+    private static async Task<IResult> ReplaceSupplierInvoiceLinesAsync(Guid organizationId, Guid invoiceId,
+        ReplaceSupplierInvoiceLinesRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await ResolveActorAsync(http, db, organizationId, branch, ct);
+        if (!actor.HasValue) return Results.Forbid();
+        if (request.Lines is null || request.Lines.Count is < 1 or > 200)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = ["An invoice requires between 1 and 200 lines."] });
+        var invoice = await db.SupplierInvoices.SingleOrDefaultAsync(x => x.Id == invoiceId &&
+            x.OrganizationId == organizationId && x.BranchId == branch, ct);
+        if (invoice is null) return Results.NotFound();
+        if (invoice.CreatedByIdentityId != actor.Value) return Results.Forbid();
+        if (invoice.StatusCode is not (AccountsPayableStatuses.Draft or AccountsPayableStatuses.Exception))
+            return Results.Conflict(new { code = "INVOICE_NOT_REVISABLE" });
+        var ids = request.Lines.Select(x => x.PurchaseOrderLineId).Distinct().ToArray();
+        if (ids.Length != request.Lines.Count)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = ["A purchase-order line may appear only once per invoice."] });
+        var poLines = await db.PurchaseOrderLines.Where(x => ids.Contains(x.Id) &&
+            x.PurchaseOrderId == invoice.PurchaseOrderId && x.OrganizationId == organizationId && x.BranchId == branch).ToListAsync(ct);
+        if (poLines.Count != ids.Length)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = ["Every invoice line must reference a line on the invoice purchase order."] });
+        var replacement = new List<SupplierInvoiceLine>();
+        decimal subtotal = 0, tax = 0;
+        try
+        {
+            for (var i = 0; i < request.Lines.Count; i++)
+            {
+                var input = request.Lines[i];
+                var line = new SupplierInvoiceLine(organizationId, branch, invoice.Id, input.PurchaseOrderLineId,
+                    i + 1, input.Description, input.Quantity, input.UnitCode, input.UnitPrice, input.TaxAmount);
+                replacement.Add(line); subtotal += line.LineSubtotal; tax += line.TaxAmount;
+            }
+            invoice.SetTotals(decimal.Round(subtotal, 2), decimal.Round(tax, 2));
+        }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = [ex.Message] }); }
+        catch (InvalidOperationException ex) { return Results.Conflict(new { code = "INVOICE_NOT_REVISABLE", message = ex.Message }); }
+        var existing = await db.SupplierInvoiceLines.Where(x => x.InvoiceId == invoice.Id &&
+            x.OrganizationId == organizationId && x.BranchId == branch).ToListAsync(ct);
+        db.SupplierInvoiceLines.RemoveRange(existing);
+        db.SupplierInvoiceLines.AddRange(replacement);
+        await AddAuditAsync(http, db, organizationId, actor.Value, "SUPPLIER_INVOICE_LINES_REVISED", "SupplierInvoice", invoice.Id);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { code = "SUPPLIER_INVOICE_CONCURRENT_UPDATE" }); }
+        catch (DbUpdateException) { return Results.Conflict(new { code = "SUPPLIER_INVOICE_LINE_CONFLICT" }); }
+        return Results.Ok(await MapSupplierInvoiceAsync(invoice, db, ct));
     }
 
     private static async Task<IResult> MatchSupplierInvoiceAsync(Guid organizationId, Guid invoiceId,

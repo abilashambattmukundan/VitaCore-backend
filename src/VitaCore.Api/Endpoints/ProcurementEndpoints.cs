@@ -776,22 +776,28 @@ public static class ProcurementEndpoints
                 request.JournalDate, $"Supplier invoice {invoice.InvoiceNumber}", actor.Value, key);
         }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["journal"] = [ex.Message] }); }
+        var debitByAccount = new Dictionary<Guid, decimal>();
+        foreach (var invoiceLine in invoiceLines)
+        {
+            var mapping = request.Lines.Single(x => x.InvoiceLineId == invoiceLine.Id);
+            if (invoiceLine.LineSubtotal > 0)
+                debitByAccount[mapping.DebitLedgerAccountId] = debitByAccount.GetValueOrDefault(mapping.DebitLedgerAccountId) + invoiceLine.LineSubtotal;
+            if (invoiceLine.TaxAmount > 0)
+            {
+                var taxAccount = mapping.TaxLedgerAccountId!.Value;
+                debitByAccount[taxAccount] = debitByAccount.GetValueOrDefault(taxAccount) + invoiceLine.TaxAmount;
+            }
+        }
+        if (debitByAccount.ContainsKey(request.PayableLedgerAccountId))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["accounts"] = ["The payable credit account must be different from every debit account."] });
         var journalLines = new List<JournalLine>();
         try
         {
             var lineNumber = 1;
-            foreach (var invoiceLine in invoiceLines)
-            {
-                var mapping = request.Lines.Single(x => x.InvoiceLineId == invoiceLine.Id);
-                if (invoiceLine.LineSubtotal > 0)
-                    journalLines.Add(new JournalLine(organizationId, branch, journal.Id,
-                        mapping.DebitLedgerAccountId, lineNumber++, invoiceLine.LineSubtotal, 0,
-                        $"Invoice {invoice.InvoiceNumber} · line {invoiceLine.LineNumber} · {invoiceLine.Description}"));
-                if (invoiceLine.TaxAmount > 0)
-                    journalLines.Add(new JournalLine(organizationId, branch, journal.Id,
-                        mapping.TaxLedgerAccountId!.Value, lineNumber++, invoiceLine.TaxAmount, 0,
-                        $"Invoice {invoice.InvoiceNumber} · tax · line {invoiceLine.LineNumber}"));
-            }
+            foreach (var allocation in debitByAccount.OrderBy(x => x.Key))
+                journalLines.Add(new JournalLine(organizationId, branch, journal.Id,
+                    allocation.Key, lineNumber++, allocation.Value, 0,
+                    $"Supplier invoice {invoice.InvoiceNumber} expense/tax allocation"));
             journalLines.Add(new JournalLine(organizationId, branch, journal.Id,
                 request.PayableLedgerAccountId, lineNumber, 0, invoice.InvoiceTotal,
                 $"Accounts payable · invoice {invoice.InvoiceNumber}"));

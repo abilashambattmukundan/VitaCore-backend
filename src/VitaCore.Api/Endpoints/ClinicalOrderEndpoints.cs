@@ -56,6 +56,7 @@ public static class ClinicalOrderEndpoints
         group.MapGet("", ListAsync).RequireAuthorization(AuthorizationPolicies.OrderRead);
         group.MapPost("", CreateAsync).RequireAuthorization(AuthorizationPolicies.OrderCreate);
         group.MapGet("/{orderId:guid}", GetAsync).RequireAuthorization(AuthorizationPolicies.OrderRead);
+        group.MapGet("/{orderId:guid}/replacement-chain", ReplacementChainAsync).RequireAuthorization(AuthorizationPolicies.OrderRead);
         group.MapPost("/{orderId:guid}/submit", SubmitAsync).RequireAuthorization(AuthorizationPolicies.OrderSubmit);
         group.MapPost("/{orderId:guid}/assign", AssignAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentAccept);
         group.MapPost("/{orderId:guid}/accept", AcceptAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentAccept);
@@ -287,6 +288,74 @@ public static class ClinicalOrderEndpoints
         ClinicalOrderTransitionRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct) =>
         await TransitionAsync(organizationId, orderId, http, db, "ORDER_REJECTED",
             (order, actor) => order.Reject(actor, request.Reason ?? string.Empty), ct, request.Reason, true);
+
+    private static async Task<IResult> ReplacementChainAsync(Guid organizationId, Guid orderId,
+        HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await CurrentIdentityAsync(http, db, ct);
+        if (actor is null) return Results.Forbid();
+        var selected = await FindOrderAsync(organizationId, orderId, branch, db, ct);
+        if (selected is null) return Results.NotFound();
+
+        const int maximumChainLength = 100;
+        var chain = new List<ClinicalOrder> { selected };
+        var seen = new HashSet<Guid> { selected.Id };
+
+        var root = selected;
+        while (root.SupersedesOrderId.HasValue)
+        {
+            if (chain.Count >= maximumChainLength)
+                return Results.Conflict(new { code = "ORDER_REPLACEMENT_CHAIN_LIMIT", message = "The replacement chain exceeds the supported history limit." });
+            var parent = await FindOrderAsync(organizationId, root.SupersedesOrderId.Value, branch, db, ct);
+            if (parent is null || parent.PatientId != selected.PatientId || parent.EncounterId != selected.EncounterId)
+                return Results.Conflict(new { code = "ORDER_REPLACEMENT_CHAIN_BROKEN", message = "The replacement chain contains a missing or mismatched source order." });
+            if (!seen.Add(parent.Id))
+                return Results.Conflict(new { code = "ORDER_REPLACEMENT_CHAIN_CYCLE", message = "A cycle was detected in the replacement chain." });
+            chain.Insert(0, parent);
+            root = parent;
+        }
+
+        var current = selected;
+        while (true)
+        {
+            if (chain.Count >= maximumChainLength)
+            {
+                var hasMore = await db.ClinicalOrders.AnyAsync(x => x.OrganizationId == organizationId &&
+                    x.BranchId == branch && x.SupersedesOrderId == current.Id, ct);
+                if (hasMore)
+                    return Results.Conflict(new { code = "ORDER_REPLACEMENT_CHAIN_LIMIT", message = "The replacement chain exceeds the supported history limit." });
+                break;
+            }
+
+            var next = await db.ClinicalOrders.AsNoTracking().SingleOrDefaultAsync(x =>
+                x.OrganizationId == organizationId && x.BranchId == branch &&
+                x.SupersedesOrderId == current.Id, ct);
+            if (next is null) break;
+            if (next.PatientId != selected.PatientId || next.EncounterId != selected.EncounterId ||
+                !seen.Add(next.Id))
+                return Results.Conflict(new { code = "ORDER_REPLACEMENT_CHAIN_INVALID", message = "The replacement chain contains a cycle or crosses patient/encounter boundaries." });
+            chain.Add(next);
+            current = next;
+        }
+
+        var orderIds = chain.Select(x => x.Id).ToArray();
+        var events = await db.ClinicalOrderStatusEvents.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && orderIds.Contains(x.OrderId))
+            .OrderBy(x => x.OccurredAtUtc).Take(1000).ToListAsync(ct);
+        db.AuditEvents.Add(new AuditEvent(actor.Value, organizationId, "CLINICAL_ORDER_REPLACEMENT_CHAIN_ACCESSED",
+            "ClinicalOrder", selected.Id.ToString(), "SUCCESS", http.TraceIdentifier));
+        await db.SaveChangesAsync(ct);
+
+        return Results.Ok(new
+        {
+            selectedOrderId = selected.Id,
+            orders = chain.Select(Map),
+            history = events.Select(x => new ClinicalOrderStatusEventResponse(
+                x.Id, x.FromStatusCode, x.ToStatusCode, x.ActionCode, x.Reason,
+                x.OrderVersion, x.ActorIdentityId, x.OccurredAtUtc))
+        });
+    }
 
     private static async Task<IResult> ReplaceAsync(Guid organizationId, Guid orderId,
         ReplaceClinicalOrderRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct)

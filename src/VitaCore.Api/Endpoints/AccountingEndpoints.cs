@@ -311,17 +311,30 @@ public static class AccountingEndpoints
         var source = await db.JournalEntries.SingleOrDefaultAsync(x => x.Id == journalId &&
             x.OrganizationId == organizationId && x.BranchId == branch, ct);
         if (source is null) return Results.NotFound();
+        var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(key) || key.Trim().Length > 120)
+            return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED" });
+        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 1000)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["A reversal reason up to 1000 characters is required."] });
+        var reversalDescription = $"Reversal of {source.JournalNumber}: {request.Reason.Trim()}";
+        var replay = await db.JournalEntries.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch &&
+            x.CreatedByIdentityId == actor.Value && x.IdempotencyKey == key, ct);
+        if (replay is not null)
+        {
+            var same = replay.ReversalOfJournalId == source.Id &&
+                replay.FiscalPeriodId == request.FiscalPeriodId &&
+                replay.JournalNumber == request.JournalNumber.Trim().ToUpperInvariant() &&
+                replay.JournalDate == request.JournalDate && replay.Description == reversalDescription;
+            return same ? Results.Ok(await MapJournalAsync(replay, db, ct)) :
+                Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED" });
+        }
         if (source.StatusCode != AccountingStatuses.Posted || source.ReversedByJournalId.HasValue)
             return Results.Conflict(new { code = "JOURNAL_NOT_REVERSIBLE" });
         var period = await db.FiscalPeriods.SingleOrDefaultAsync(x => x.Id == request.FiscalPeriodId &&
             x.OrganizationId == organizationId && x.BranchId == branch && x.StatusCode == AccountingStatuses.Open, ct);
         if (period is null || request.JournalDate < period.StartsOn || request.JournalDate > period.EndsOn)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["fiscalPeriodId"] = ["An open period containing the reversal date is required."] });
-        var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(key) || key.Trim().Length > 120)
-            return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED" });
-        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 1000)
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["A reversal reason up to 1000 characters is required."] });
         var sourceLines = await db.JournalLines.AsNoTracking().Where(x => x.JournalEntryId == source.Id)
             .OrderBy(x => x.LineNumber).ToListAsync(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -329,7 +342,7 @@ public static class AccountingEndpoints
         try
         {
             reversal = new JournalEntry(organizationId, branch, period.Id, request.JournalNumber,
-                request.JournalDate, $"Reversal of {source.JournalNumber}: {request.Reason}",
+                request.JournalDate, reversalDescription,
                 actor.Value, key, source.Id);
             db.JournalEntries.Add(reversal);
             for (var i = 0; i < sourceLines.Count; i++)

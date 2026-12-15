@@ -300,6 +300,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<Guid>("CreatedByIdentityId").HasColumnType("uuid");
                     b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<string>("CurrencyCode").HasMaxLength(3).HasColumnType("character varying(3)");
                     b.Property<DateOnly>("ExpectedDeliveryDate").HasColumnType("date");
                     b.Property<Guid?>("IssuedByIdentityId").HasColumnType("uuid");
                     b.Property<DateTimeOffset?>("IssuedAtUtc").HasColumnType("timestamp with time zone");
@@ -318,7 +319,11 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("VendorId");
                     b.HasIndex("OrganizationId", "BranchId", "CreatedByIdentityId", "IdempotencyKey").IsUnique();
                     b.HasIndex("OrganizationId", "BranchId", "PurchaseOrderNumber").IsUnique();
-                    b.ToTable("purchase_orders", "vitacore", t => t.HasCheckConstraint("CK_purchase_orders_status", "\"StatusCode\" IN ('DRAFT','ISSUED','PARTIALLY_RECEIVED','RECEIVED','CANCELLED')"));
+                    b.ToTable("purchase_orders", "vitacore", t =>
+                    {
+                        t.HasCheckConstraint("CK_purchase_orders_status", "\"StatusCode\" IN ('DRAFT','ISSUED','PARTIALLY_RECEIVED','RECEIVED','CANCELLED')");
+                        t.HasCheckConstraint("CK_purchase_orders_currency", "\"CurrencyCode\" IS NULL OR (char_length(\"CurrencyCode\") = 3 AND \"CurrencyCode\" = upper(\"CurrencyCode\"))");
+                    });
                 });
 
             modelBuilder.Entity("VitaCore.Domain.Procurement.PurchaseOrderLine", b =>

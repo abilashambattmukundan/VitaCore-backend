@@ -468,8 +468,9 @@ public static class ProcurementEndpoints
     {
         var lines = await db.SupplierInvoiceLines.AsNoTracking().Where(x => x.InvoiceId == invoice.Id &&
             x.OrganizationId == invoice.OrganizationId && x.BranchId == invoice.BranchId)
-            .OrderBy(x => x.LineNumber).Select(x => new { x.Id, x.PurchaseOrderLineId, x.LineNumber,
-                x.Description, x.Quantity, x.UnitCode, x.UnitPrice, x.TaxAmount, x.LineSubtotal }).ToListAsync(ct);
+            .OrderBy(x => x.LineNumber).ToListAsync(ct);
+        var lineDtos = lines.Select(x => new { x.Id, x.PurchaseOrderLineId, x.LineNumber,
+            x.Description, x.Quantity, x.UnitCode, x.UnitPrice, x.TaxAmount, x.LineSubtotal }).ToList();
         var vendor = await db.ProcurementVendors.AsNoTracking().Where(x => x.Id == invoice.VendorId)
             .Select(x => x.LegalName).SingleOrDefaultAsync(ct);
         return new { invoice.Id, invoice.VendorId, VendorName = vendor, invoice.PurchaseOrderId,
@@ -477,7 +478,7 @@ public static class ProcurementEndpoints
             invoice.StatusCode, invoice.Subtotal, invoice.TaxTotal, invoice.InvoiceTotal,
             invoice.CreatedByIdentityId, invoice.MatchedByIdentityId, invoice.MatchedAtUtc,
             invoice.ApprovedByIdentityId, invoice.ApprovedAtUtc, invoice.ApprovalReason,
-            invoice.Version, Lines = lines };
+            invoice.Version, Lines = lineDtos };
     }
 
     private static async Task<IResult> ListSupplierInvoicesAsync(Guid organizationId, HttpContext http,

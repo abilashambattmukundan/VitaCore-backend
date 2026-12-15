@@ -363,10 +363,11 @@ public sealed class SupplierInvoice : Entity
 
     public void SetTotals(decimal subtotal, decimal taxTotal)
     {
-        if (StatusCode != AccountsPayableStatuses.Draft) throw new InvalidOperationException("Only draft invoices can be edited.");
+        if (StatusCode is not (AccountsPayableStatuses.Draft or AccountsPayableStatuses.Exception)) throw new InvalidOperationException("Only draft or exception invoices can be revised.");
         if (subtotal < 0 || taxTotal < 0 || decimal.Round(subtotal, 2) != subtotal || decimal.Round(taxTotal, 2) != taxTotal)
             throw new ArgumentException("Invoice totals must be non-negative and use at most two decimal places.");
         Subtotal = subtotal; TaxTotal = taxTotal; InvoiceTotal = subtotal + taxTotal;
+        StatusCode = AccountsPayableStatuses.Draft; MatchedByIdentityId = null; MatchedAtUtc = null;
         Version++; MarkUpdated();
     }
 

@@ -30,6 +30,7 @@ public static class AuthorizationPolicies
     public const string AllergyManage = "allergy.manage";
     public const string AllergyVerify = "allergy.verify";
     public const string MedicationReconcile = "medication.reconcile";
+    public const string MedicationReconcileReview = "medication.reconcile.review";
     public const string DepartmentRead = "department.read";
     public const string DepartmentManage = "department.manage";
     public const string DepartmentQueueRead = "department.queue.read";
@@ -96,6 +97,7 @@ public static class AuthorizationPolicies
             Add(options, AllergyManage, "ALLERGY.MANAGE");
             Add(options, AllergyVerify, "ALLERGY.VERIFY");
             Add(options, MedicationReconcile, "MEDICATION.RECONCILE");
+            Add(options, MedicationReconcileReview, "MEDICATION.RECONCILE_REVIEW");
             Add(options, DepartmentRead, "DEPARTMENT.READ", "DEPARTMENT.MANAGE");
             Add(options, DepartmentManage, "DEPARTMENT.MANAGE");
             Add(options, DepartmentQueueRead, "ORDER.DEPARTMENT_QUEUE_READ");

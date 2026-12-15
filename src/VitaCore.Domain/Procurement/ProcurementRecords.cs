@@ -124,6 +124,13 @@ public sealed class PurchaseRequisition : Entity
         if (StatusCode != ProcurementStatuses.Approved) throw new InvalidOperationException("Only approved requisitions can become ordered.");
         StatusCode = ProcurementStatuses.Ordered; Version++; MarkUpdated();
     }
+    public void UpdateReceiptStatus(bool fullyReceived)
+    {
+        if (StatusCode is not (ProcurementStatuses.Ordered or ProcurementStatuses.PartiallyReceived))
+            throw new InvalidOperationException("Only ordered requisitions can receive goods.");
+        StatusCode = fullyReceived ? ProcurementStatuses.Received : ProcurementStatuses.PartiallyReceived;
+        Version++; MarkUpdated();
+    }
     private static string Required(string value, int max, string name) =>
         string.IsNullOrWhiteSpace(value) || value.Trim().Length > max
             ? throw new ArgumentException($"A value up to {max} characters is required.", name) : value.Trim();

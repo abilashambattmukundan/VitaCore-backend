@@ -82,7 +82,7 @@ public static class ProcurementEndpoints
         return new { vendor.Id, vendor.VendorCode, vendor.LegalName, vendor.CategoryCode,
             vendor.ContactName, vendor.Email, vendor.Phone, vendor.StatusCode,
             vendor.CreatedByIdentityId, vendor.ReviewedByIdentityId, ReviewedBy = reviewedBy,
-            vendor.ReviewReason, vendor.ReviewedAtUtc };
+            vendor.ReviewReason, vendor.ReviewedAtUtc, vendor.Version };
     }
 
     private static async Task<object> MapRequisitionAsync(PurchaseRequisition req, VitaCoreDbContext db, CancellationToken ct)
@@ -166,7 +166,8 @@ public static class ProcurementEndpoints
         catch (InvalidOperationException ex) { return Results.Conflict(new { code = "VENDOR_NOT_REVIEWABLE", message = ex.Message }); }
         catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = [ex.Message] }); }
         await AddAuditAsync(http, db, organizationId, actor.Value, "PROCUREMENT_VENDOR_REVIEWED", "ProcurementVendor", vendor.Id);
-        await db.SaveChangesAsync(ct);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { code = "VENDOR_REVIEW_CONCURRENT_UPDATE" }); }
         return Results.Ok(await MapVendorAsync(vendor, db, ct));
     }
 

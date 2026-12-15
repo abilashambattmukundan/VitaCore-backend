@@ -63,4 +63,38 @@ public sealed class ProcurementTests
         order.UpdateReceiptStatus(true);
         Assert.Equal(ProcurementStatuses.Received, order.StatusCode);
     }
+
+    [Fact]
+    public void Supplier_invoice_requires_complete_match_and_distinct_approval()
+    {
+        var creator = Guid.NewGuid();
+        var matcher = Guid.NewGuid();
+        var approver = Guid.NewGuid();
+        var invoice = new SupplierInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            "INV-2026-001", new DateOnly(2026, 12, 15), new DateOnly(2027, 1, 14),
+            "INR", creator, "invoice-key");
+        invoice.SetTotals(100m, 18m);
+        Assert.Throws<InvalidOperationException>(() => invoice.Approve(approver, "Premature approval."));
+        invoice.MarkMatched(matcher, hasUnresolvedExceptions: true);
+        Assert.Equal(AccountsPayableStatuses.Exception, invoice.StatusCode);
+        Assert.Throws<InvalidOperationException>(() => invoice.Approve(approver, "Exceptions remain."));
+        invoice.MarkMatched(matcher, hasUnresolvedExceptions: false);
+        Assert.Throws<InvalidOperationException>(() => invoice.Approve(creator, "Creator cannot approve."));
+        Assert.Throws<InvalidOperationException>(() => invoice.Approve(matcher, "Matcher cannot approve."));
+        invoice.Approve(approver, "Three-way match independently reviewed.");
+        Assert.Equal(AccountsPayableStatuses.Approved, invoice.StatusCode);
+        invoice.MarkJournalReady();
+        Assert.Equal(AccountsPayableStatuses.JournalReady, invoice.StatusCode);
+    }
+
+    [Fact]
+    public void Supplier_invoice_line_enforces_precision_and_calculates_subtotal()
+    {
+        var line = new SupplierInvoiceLine(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            Guid.NewGuid(), 1, "Sterile dressing pack", 2.5m, "PACK", 10m, 3.60m);
+        Assert.Equal(25m, line.LineSubtotal);
+        Assert.Throws<ArgumentException>(() => new SupplierInvoiceLine(Guid.NewGuid(), Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), 1, "Invalid", 0m, "PACK", 10m, 0m));
+    }
+
 }

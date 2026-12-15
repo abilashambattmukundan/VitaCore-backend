@@ -4,11 +4,11 @@
 
 ## Implemented slice
 
-- Branch-scoped supplier/vendor registration. New vendors start UNDER_REVIEW; separate reviewers approve or block them with a reason.
+- Branch-scoped supplier/vendor registration. New vendors start UNDER_REVIEW; separate reviewers approve or block them with a reason. Vendor review uses optimistic concurrency.
 - Department purchase requisitions with item lines, quantity/unit, estimated unit price, required-by date, requester and idempotent creation.
 - Only the requester can submit their own draft. A different authorized reviewer must approve or reject a submitted requisition with a reason.
 - Purchase orders can be created only from approved requisitions and active vendors. One purchase order is linked to each requisition.
-- Purchase orders are created as drafts and require a separate issue action.
+- Purchase orders are created as drafts and require a separate issue action by an identity other than the creator.
 - Partial and complete goods receipts are append-only, idempotent and linked to purchase order lines.
 - Received quantities cannot exceed remaining ordered quantities. Purchase order and requisition lifecycle states track partial/complete receipt.
 - Branch/organization ownership, role permissions, optimistic concurrency and audit events are enforced.

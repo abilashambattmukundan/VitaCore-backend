@@ -116,8 +116,10 @@ public static class WorkforceEndpoints
         if (!actor.HasValue || !await HasBranchMembershipAsync(db, organizationId, branch, actor.Value, ct)) return Results.Forbid();
         if (!await HasBranchMembershipAsync(db, organizationId, branch, request.ExternalIdentityId, ct))
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["externalIdentityId"] = ["Staff identity must have active organization and branch membership."] });
-        var profile = new StaffProfile(organizationId, branch, request.ExternalIdentityId,
-            request.EmployeeNumber, request.DisplayName, request.JobTitle, request.EmploymentType, request.JoinedOn);
+        StaffProfile profile;
+        try { profile = new StaffProfile(organizationId, branch, request.ExternalIdentityId,
+            request.EmployeeNumber, request.DisplayName, request.JobTitle, request.EmploymentType, request.JoinedOn); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["staff"] = [ex.Message] }); }
         db.StaffProfiles.Add(profile);
         await AddAuditAsync(http, db, organizationId, actor.Value, "WORKFORCE_STAFF_CREATED", "StaffProfile", profile.Id);
         try { await db.SaveChangesAsync(ct); }
@@ -150,8 +152,10 @@ public static class WorkforceEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> {
                 ["departmentCode"] = ["Department code must identify an active department in the selected branch."]
             });
-        var shift = new ShiftTemplate(organizationId, branch, request.ShiftCode, request.DisplayName,
-            starts, ends, normalizedDepartment);
+        ShiftTemplate shift;
+        try { shift = new ShiftTemplate(organizationId, branch, request.ShiftCode, request.DisplayName,
+            starts, ends, normalizedDepartment); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["shift"] = [ex.Message] }); }
         db.ShiftTemplates.Add(shift);
         await AddAuditAsync(http, db, organizationId, actor.Value, "WORKFORCE_SHIFT_TEMPLATE_CREATED", "ShiftTemplate", shift.Id);
         try { await db.SaveChangesAsync(ct); }
@@ -200,6 +204,7 @@ public static class WorkforceEndpoints
         if (row is null) return Results.NotFound();
         try { row.Cancel(request.Reason); }
         catch (InvalidOperationException ex) { return Results.Conflict(new { code = "SHIFT_NOT_CANCELLABLE", message = ex.Message }); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = [ex.Message] }); }
         await AddAuditAsync(http, db, organizationId, actor.Value, "WORKFORCE_SHIFT_CANCELLED", "ShiftAssignment", row.Id);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Results.Conflict(new { code = "CONCURRENT_UPDATE" }); }
@@ -313,6 +318,7 @@ public static class WorkforceEndpoints
             return Results.Conflict(new { code = "LEAVE_SELF_REVIEW_BLOCKED", message = "A requester cannot review their own leave request." });
         try { leave.Review(request.Approve, actor.Value, request.Reason); }
         catch (InvalidOperationException ex) { return Results.Conflict(new { code = "LEAVE_NOT_PENDING", message = ex.Message }); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = [ex.Message] }); }
         await AddAuditAsync(http, db, organizationId, actor.Value, request.Approve ? "WORKFORCE_LEAVE_APPROVED" : "WORKFORCE_LEAVE_REJECTED", "WorkforceLeaveRequest", leave.Id);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Results.Conflict(new { code = "CONCURRENT_UPDATE" }); }

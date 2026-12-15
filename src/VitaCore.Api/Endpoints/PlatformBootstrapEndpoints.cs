@@ -76,6 +76,11 @@ public static class PlatformBootstrapEndpoints
         ("PURCHASE_ORDER.CREATE","Create purchase orders from approved requisitions."),
         ("PURCHASE_ORDER.ISSUE","Issue draft purchase orders to active vendors."),
         ("GOODS_RECEIPT.RECORD","Record partial or complete goods receipts against issued purchase orders."),
+        ("SUPPLIER_INVOICE.READ","Read branch supplier invoices and their matching status."),
+        ("SUPPLIER_INVOICE.CAPTURE","Capture and correct draft supplier invoices."),
+        ("SUPPLIER_INVOICE.MATCH","Run purchase-order and goods-receipt invoice matching."),
+        ("SUPPLIER_INVOICE.APPROVE","Approve fully matched supplier invoices independently."),
+        ("SUPPLIER_INVOICE.JOURNAL_HANDOFF","Create a balanced draft accounting journal from an approved supplier invoice."),
         
     ];
     public static IEndpointRouteBuilder MapPlatformBootstrapEndpoints(this IEndpointRouteBuilder endpoints)

@@ -1,6 +1,6 @@
 # Stage 6B — procurement, approvals and goods receipt
 
-**Status: Implementation in progress; EF model parity, PostgreSQL migration and API integration validation pending.**
+**Status: Backend implementation, EF model parity and PostgreSQL CI validated; frontend CI validated; browser E2E remains open.**
 
 ## Implemented slice
 
@@ -19,8 +19,12 @@ No supplier RFQ/tendering, multi-quote evaluation, contract lifecycle, vendor pa
 
 ## Validation gates
 
-- Domain tests for vendor/requisition separation of duties, order issue and quantity over-receipt.
-- PostgreSQL integration test for vendor approval, requisition idempotency and review, purchase order issue, partial receipt, duplicate retry, over-receipt rejection and final receipt.
-- EF snapshot parity, migration discovery, idempotent SQL and disposable PostgreSQL migration application.
-- Frontend provider/workspace tests, lint, strict TypeScript and production build.
-- Browser E2E for branch isolation, role matrix, duplicate submissions and concurrent receipt attempts.
+- Domain tests for vendor/requisition separation of duties, separate purchase-order issuer and quantity over-receipt: passed.
+- PostgreSQL integration test for vendor approval, requisition idempotency and review, purchase order issue, partial receipt, duplicate retry, over-receipt rejection and final receipt: passed.
+- EF snapshot parity, migration discovery, idempotent SQL and all 16 migrations applied to disposable PostgreSQL 16: passed.
+- Frontend provider/workspace tests, lint, strict TypeScript and production build passed: 105 tests across 30 files.
+- Browser E2E for branch isolation, role matrix, duplicate submissions and concurrent receipt attempts remains open.
+
+Backend CI passed on feature head `849df725e9ebdf9e768d48a13c2d6174200399f2`: build, 77 tests, migration discovery, idempotent SQL and all 16 migrations applied to disposable PostgreSQL 16. CI: https://github.com/abilashambattmukundan/VitaCore-backend/actions/runs/49510724525.
+
+Frontend CI passed on feature head `8aff70a07af63f10e5174ff004df918ed46738b5`: 105 tests across 30 files, ESLint with zero warnings, strict TypeScript and production build. CI: https://github.com/abilashambattmukundan/VitaCore-Frontend/actions/runs/49509929157.

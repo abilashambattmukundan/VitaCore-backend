@@ -31,6 +31,7 @@ public static class AccountingEndpoints
         group.MapGet("/journals/{journalId:guid}", GetJournalAsync).RequireAuthorization(AuthorizationPolicies.JournalRead);
         group.MapPost("/journals/{journalId:guid}/post", PostJournalAsync).RequireAuthorization(AuthorizationPolicies.JournalPost);
         group.MapPost("/journals/{journalId:guid}/reverse", ReverseJournalAsync).RequireAuthorization(AuthorizationPolicies.JournalReverse);
+        group.MapGet("/reports/trial-balance", TrialBalanceAsync).RequireAuthorization(AuthorizationPolicies.TrialBalanceRead);
         return endpoints;
     }
 
@@ -97,6 +98,55 @@ public static class AccountingEndpoints
             entry.PostedByIdentityId, entry.PostedAtUtc, entry.ReversalOfJournalId,
             entry.ReversedByJournalId, entry.Version, lines
         };
+    }
+
+    private static async Task<IResult> TrialBalanceAsync(Guid organizationId, Guid fiscalPeriodId,
+        HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await ResolveActorAsync(http, db, organizationId, branch, ct);
+        if (!actor.HasValue) return Results.Forbid();
+        var period = await db.FiscalPeriods.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.Id == fiscalPeriodId && x.OrganizationId == organizationId && x.BranchId == branch, ct);
+        if (period is null) return Results.NotFound();
+        var accounts = await db.LedgerAccounts.AsNoTracking().Where(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch && x.IsActive)
+            .OrderBy(x => x.Code).ToListAsync(ct);
+        var totals = await (from line in db.JournalLines.AsNoTracking()
+            join journal in db.JournalEntries.AsNoTracking() on line.JournalEntryId equals journal.Id
+            where line.OrganizationId == organizationId && line.BranchId == branch &&
+                journal.OrganizationId == organizationId && journal.BranchId == branch &&
+                journal.FiscalPeriodId == fiscalPeriodId && journal.StatusCode == AccountingStatuses.Posted
+            group line by line.LedgerAccountId into lines
+            select new
+            {
+                AccountId = lines.Key,
+                Debit = lines.Sum(x => x.DebitAmount),
+                Credit = lines.Sum(x => x.CreditAmount)
+            }).ToDictionaryAsync(x => x.AccountId, ct);
+        var rows = accounts.Select(account =>
+        {
+            totals.TryGetValue(account.Id, out var amount);
+            var balance = account.NormalBalanceCode == AccountingStatuses.Debit
+                ? amount.Debit - amount.Credit : amount.Credit - amount.Debit;
+            return new
+            {
+                account.Id, account.Code, account.Name, account.AccountTypeCode,
+                account.NormalBalanceCode, DebitTotal = amount.Debit,
+                CreditTotal = amount.Credit, Balance = balance
+            };
+        }).ToList();
+        var debitTotal = rows.Sum(x => x.DebitTotal);
+        var creditTotal = rows.Sum(x => x.CreditTotal);
+        await AddAuditAsync(http, db, organizationId, actor.Value,
+            "TRIAL_BALANCE_ACCESSED", "FiscalPeriod", fiscalPeriodId);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new
+        {
+            period.Id, period.PeriodCode, period.StartsOn, period.EndsOn, period.StatusCode,
+            DebitTotal = debitTotal, CreditTotal = creditTotal,
+            IsBalanced = debitTotal == creditTotal, Accounts = rows
+        });
     }
 
     private static async Task<IResult> ListAccountsAsync(Guid organizationId, HttpContext http,

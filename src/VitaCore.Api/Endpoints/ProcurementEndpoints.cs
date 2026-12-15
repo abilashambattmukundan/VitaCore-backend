@@ -216,7 +216,7 @@ public static class ProcurementEndpoints
             return same ? Results.Ok(await MapRequisitionAsync(existing, db, ct)) :
                 Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED" });
         }
-        var total = request.Lines.Sum(x => x.Quantity * x.EstimatedUnitPrice);
+        var total = decimal.Round(request.Lines.Sum(x => x.Quantity * x.EstimatedUnitPrice), 2, MidpointRounding.AwayFromZero);
         PurchaseRequisition requisition;
         try { requisition = new PurchaseRequisition(organizationId, branch, request.RequisitionNumber,
             department, request.Purpose, request.RequiredBy, actor.Value, actor.Value, key, total); }
@@ -304,7 +304,8 @@ public static class ProcurementEndpoints
             x.CreatedByIdentityId == actor.Value && x.IdempotencyKey == key, ct);
         if (replay is not null)
             return replay.RequisitionId == request.RequisitionId && replay.VendorId == request.VendorId &&
-                replay.PurchaseOrderNumber == request.PurchaseOrderNumber.Trim().ToUpperInvariant()
+                replay.PurchaseOrderNumber == request.PurchaseOrderNumber.Trim().ToUpperInvariant() &&
+                replay.ExpectedDeliveryDate == request.ExpectedDeliveryDate
                 ? Results.Ok(await MapPurchaseOrderAsync(replay, db, ct))
                 : Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED" });
         var req = await db.PurchaseRequisitions.SingleOrDefaultAsync(x => x.Id == request.RequisitionId &&
@@ -332,8 +333,8 @@ public static class ProcurementEndpoints
         await AddAuditAsync(http, db, organizationId, actor.Value, "PURCHASE_ORDER_DRAFT_CREATED", "PurchaseOrder", order.Id);
         await AddAuditAsync(http, db, organizationId, actor.Value, "PURCHASE_REQUISITION_ORDERED", "PurchaseRequisition", req.Id);
         try { await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); }
-        catch (DbUpdateException) { await transaction.RollbackAsync(ct); return Results.Conflict(new { code = "PURCHASE_ORDER_CONFLICT" }); }
         catch (DbUpdateConcurrencyException) { await transaction.RollbackAsync(ct); return Results.Conflict(new { code = "REQUISITION_CONCURRENT_UPDATE" }); }
+        catch (DbUpdateException) { await transaction.RollbackAsync(ct); return Results.Conflict(new { code = "PURCHASE_ORDER_CONFLICT" }); }
         return Results.Created($"/api/v1/organizations/{organizationId}/procurement/purchase-orders/{order.Id}",
             await MapPurchaseOrderAsync(order, db, ct));
     }
@@ -411,8 +412,10 @@ public static class ProcurementEndpoints
         var lines = await db.PurchaseOrderLines.Where(x => lineIds.Contains(x.Id) &&
             x.PurchaseOrderId == order.Id && x.OrganizationId == organizationId && x.BranchId == branch).ToListAsync(ct);
         if (lines.Count != lineIds.Length) return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = ["Every receipt line must belong to the selected purchase order."] });
-        var receipt = new GoodsReceipt(organizationId, branch, order.Id, request.ReceiptNumber,
-            actor.Value, request.ReceivedOn, key);
+        GoodsReceipt receipt;
+        try { receipt = new GoodsReceipt(organizationId, branch, order.Id, request.ReceiptNumber,
+            actor.Value, request.ReceivedOn, key); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["receipt"] = [ex.Message] }); }
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         db.GoodsReceipts.Add(receipt);
         try

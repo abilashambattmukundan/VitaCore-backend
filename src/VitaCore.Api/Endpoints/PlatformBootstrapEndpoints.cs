@@ -65,6 +65,7 @@ public static class PlatformBootstrapEndpoints
         ("JOURNAL.CREATE","Create balanced or draft journal entries."),
         ("JOURNAL.POST","Post balanced journals to an open fiscal period."),
         ("JOURNAL.REVERSE","Create an auditable reversing journal for a posted entry."),
+        ("TRIAL_BALANCE.READ","Read the branch trial balance for a fiscal period."),
         
     ];
     public static IEndpointRouteBuilder MapPlatformBootstrapEndpoints(this IEndpointRouteBuilder endpoints)

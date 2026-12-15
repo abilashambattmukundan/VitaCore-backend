@@ -147,12 +147,16 @@ public sealed class ShiftAssignment : Entity
     public DateOnly ShiftDate { get; private set; }
     public Guid AssignedByIdentityId { get; private set; }
     public string StatusCode { get; private set; } = WorkforceStatuses.Scheduled;
+    public string? CancellationReason { get; private set; }
     public int Version { get; private set; }
 
-    public void Cancel()
+    public void Cancel(string reason)
     {
         if (StatusCode != WorkforceStatuses.Scheduled)
             throw new InvalidOperationException("Only scheduled shifts can be cancelled.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 1000)
+            throw new ArgumentException("A cancellation reason up to 1000 characters is required.", nameof(reason));
+        CancellationReason = reason.Trim();
         StatusCode = WorkforceStatuses.Cancelled;
         Version++;
         MarkUpdated();

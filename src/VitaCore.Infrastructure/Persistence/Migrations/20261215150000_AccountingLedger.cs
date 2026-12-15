@@ -85,6 +85,7 @@ public sealed class AccountingLedger : Migration
         CREATE UNIQUE INDEX "IX_journal_lines_JournalEntryId_LineNumber" ON "vitacore"."journal_lines" ("JournalEntryId","LineNumber");
         CREATE INDEX "IX_journal_lines_BranchId" ON "vitacore"."journal_lines" ("BranchId");
         CREATE INDEX "IX_journal_lines_LedgerAccountId" ON "vitacore"."journal_lines" ("LedgerAccountId");
+        CREATE INDEX "IX_journal_lines_OrganizationId" ON "vitacore"."journal_lines" ("OrganizationId");
         CREATE INDEX "IX_journal_lines_JournalEntryId" ON "vitacore"."journal_lines" ("JournalEntryId");
         """);
 

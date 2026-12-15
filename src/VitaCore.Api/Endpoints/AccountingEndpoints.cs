@@ -126,14 +126,15 @@ public static class AccountingEndpoints
             }).ToDictionaryAsync(x => x.AccountId, ct);
         var rows = accounts.Select(account =>
         {
-            totals.TryGetValue(account.Id, out var amount);
+            var debit = totals.TryGetValue(account.Id, out var amount) ? amount.Debit : 0m;
+            var credit = amount?.Credit ?? 0m;
             var balance = account.NormalBalanceCode == AccountingStatuses.Debit
-                ? amount.Debit - amount.Credit : amount.Credit - amount.Debit;
+                ? debit - credit : credit - debit;
             return new
             {
                 account.Id, account.Code, account.Name, account.AccountTypeCode,
-                account.NormalBalanceCode, DebitTotal = amount.Debit,
-                CreditTotal = amount.Credit, Balance = balance
+                account.NormalBalanceCode, DebitTotal = debit,
+                CreditTotal = credit, Balance = balance
             };
         }).ToList();
         var debitTotal = rows.Sum(x => x.DebitTotal);

@@ -236,6 +236,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.Property<int>("LineNumber").HasColumnType("integer");
                     b.Property<Guid>("OrganizationId").HasColumnType("uuid");
                     b.Property<Guid>("PurchaseOrderId").HasColumnType("uuid");
+                    b.Property<Guid?>("JournalEntryId").HasColumnType("uuid");
                     b.Property<Guid>("RequisitionLineId").HasColumnType("uuid");
                     b.Property<decimal>("OrderedQuantity").HasPrecision(18, 3).HasColumnType("numeric(18,3)");
                     b.Property<decimal>("ReceivedQuantity").HasPrecision(18, 3).HasColumnType("numeric(18,3)");
@@ -280,6 +281,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Procurement.ProcurementVendor", null).WithMany().HasForeignKey("VendorId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Procurement.PurchaseOrder", null).WithMany().HasForeignKey("PurchaseOrderId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Accounting.JournalEntry", null).WithMany().HasForeignKey("JournalEntryId").OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("CreatedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("MatchedByIdentityId").OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ApprovedByIdentityId").OnDelete(DeleteBehavior.Restrict);
@@ -340,6 +342,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
                     b.HasIndex("VendorId");
                     b.HasIndex("PurchaseOrderId");
+                    b.HasIndex("JournalEntryId").IsUnique().HasFilter("\\\"JournalEntryId\\\" IS NOT NULL");
                     b.HasIndex("BranchId");
                     b.HasIndex("CreatedByIdentityId");
                     b.HasIndex("MatchedByIdentityId");

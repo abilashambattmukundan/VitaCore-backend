@@ -142,8 +142,16 @@ public static class WorkforceEndpoints
         if (!actor.HasValue || !await HasBranchMembershipAsync(db, organizationId, branch, actor.Value, ct)) return Results.Forbid();
         if (!TimeOnly.TryParse(request.StartsAt, out var starts) || !TimeOnly.TryParse(request.EndsAt, out var ends))
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = ["Start and end must be valid local times (HH:mm)."] });
+        var normalizedDepartment = string.IsNullOrWhiteSpace(request.DepartmentCode)
+            ? null : request.DepartmentCode.Trim().ToUpperInvariant();
+        if (normalizedDepartment is not null && !await db.ClinicalDepartments.AnyAsync(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch &&
+            x.DepartmentCode == normalizedDepartment && x.IsActive, ct))
+            return Results.ValidationProblem(new Dictionary<string, string[]> {
+                ["departmentCode"] = ["Department code must identify an active department in the selected branch."]
+            });
         var shift = new ShiftTemplate(organizationId, branch, request.ShiftCode, request.DisplayName,
-            starts, ends, request.DepartmentCode);
+            starts, ends, normalizedDepartment);
         db.ShiftTemplates.Add(shift);
         await AddAuditAsync(http, db, organizationId, actor.Value, "WORKFORCE_SHIFT_TEMPLATE_CREATED", "ShiftTemplate", shift.Id);
         try { await db.SaveChangesAsync(ct); }
@@ -214,7 +222,7 @@ public static class WorkforceEndpoints
         var actor = await CurrentIdentityAsync(http, db, ct);
         if (!actor.HasValue || !await HasBranchMembershipAsync(db, organizationId, branch, actor.Value, ct)) return Results.Forbid();
         var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(key)) return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED" });
+        if (string.IsNullOrWhiteSpace(key) || key.Trim().Length > 120) return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED", message = "Idempotency-Key must contain 1 to 120 characters." });
         var existing = await db.AttendanceRecords.AsNoTracking().SingleOrDefaultAsync(x =>
             x.OrganizationId == organizationId && x.BranchId == branch &&
             x.RecordedByIdentityId == actor.Value && x.IdempotencyKey == key, ct);
@@ -276,8 +284,16 @@ public static class WorkforceEndpoints
         var staff = await db.StaffProfiles.SingleOrDefaultAsync(x => x.Id == request.StaffProfileId &&
             x.OrganizationId == organizationId && x.BranchId == branch && x.StatusCode == WorkforceStatuses.Active, ct);
         if (staff is null) return Results.NotFound();
-        var leave = new WorkforceLeaveRequest(organizationId, branch, staff.Id,
-            request.LeaveTypeCode, request.StartsOn, request.EndsOn, request.Reason, actor.Value);
+        var overlapping = await db.WorkforceLeaveRequests.AnyAsync(x =>
+            x.OrganizationId == organizationId && x.BranchId == branch && x.StaffProfileId == staff.Id &&
+            (x.StatusCode == WorkforceStatuses.Pending || x.StatusCode == WorkforceStatuses.Approved) &&
+            x.StartsOn <= request.EndsOn && x.EndsOn >= request.StartsOn, ct);
+        if (overlapping) return Results.Conflict(new { code = "LEAVE_DATE_CONFLICT",
+            message = "A pending or approved leave request already overlaps these dates." });
+        WorkforceLeaveRequest leave;
+        try { leave = new WorkforceLeaveRequest(organizationId, branch, staff.Id,
+            request.LeaveTypeCode, request.StartsOn, request.EndsOn, request.Reason, actor.Value); }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["leave"] = [ex.Message] }); }
         db.WorkforceLeaveRequests.Add(leave);
         await AddAuditAsync(http, db, organizationId, actor.Value, "WORKFORCE_LEAVE_REQUESTED", "WorkforceLeaveRequest", leave.Id);
         await db.SaveChangesAsync(ct);

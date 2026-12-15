@@ -733,6 +733,39 @@ public static class ProcurementEndpoints
             var priorLines = await db.JournalLines.AsNoTracking().Where(x => x.JournalEntryId == prior.Id)
                 .OrderBy(x => x.LineNumber).Select(x => new { x.Id, x.LineNumber, x.LedgerAccountId,
                     x.DebitAmount, x.CreditAmount, x.Memo }).ToListAsync(ct);
+            var invoiceLinesForReplay = await db.SupplierInvoiceLines.AsNoTracking().Where(x =>
+                x.InvoiceId == invoice.Id && x.OrganizationId == organizationId && x.BranchId == branch)
+                .OrderBy(x => x.LineNumber).ToListAsync(ct);
+            var same = request.Lines is not null && request.Lines.Count == invoiceLinesForReplay.Count &&
+                prior.FiscalPeriodId == request.FiscalPeriodId &&
+                prior.JournalNumber == request.JournalNumber.Trim().ToUpperInvariant() &&
+                prior.JournalDate == request.JournalDate;
+            var replayDebits = new Dictionary<Guid, decimal>();
+            if (same)
+            {
+                foreach (var invoiceLine in invoiceLinesForReplay)
+                {
+                    var mapping = request.Lines!.SingleOrDefault(x => x.InvoiceLineId == invoiceLine.Id);
+                    if (mapping is null || (invoiceLine.TaxAmount > 0 && !mapping.TaxLedgerAccountId.HasValue))
+                    { same = false; break; }
+                    if (invoiceLine.LineSubtotal > 0)
+                        replayDebits[mapping.DebitLedgerAccountId] = replayDebits.GetValueOrDefault(mapping.DebitLedgerAccountId) + invoiceLine.LineSubtotal;
+                    if (invoiceLine.TaxAmount > 0)
+                    {
+                        var taxAccount = mapping.TaxLedgerAccountId!.Value;
+                        replayDebits[taxAccount] = replayDebits.GetValueOrDefault(taxAccount) + invoiceLine.TaxAmount;
+                    }
+                }
+            }
+            if (same && replayDebits.ContainsKey(request.PayableLedgerAccountId)) same = false;
+            var expected = replayDebits.OrderBy(x => x.Key)
+                .Select(x => (Account: x.Key, Debit: x.Value, Credit: 0m))
+                .Append((Account: request.PayableLedgerAccountId, Debit: 0m, Credit: invoice.InvoiceTotal)).ToList();
+            same = same && priorLines.Count == expected.Count && priorLines.Zip(expected).All(pair =>
+                pair.First.LedgerAccountId == pair.Second.Account &&
+                pair.First.DebitAmount == pair.Second.Debit &&
+                pair.First.CreditAmount == pair.Second.Credit);
+            if (!same) return Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED" });
             return Results.Ok(new { id = prior.Id, prior.JournalNumber, prior.JournalDate, prior.StatusCode,
                 prior.FiscalPeriodId, Lines = priorLines, invoiceId = invoice.Id });
         }

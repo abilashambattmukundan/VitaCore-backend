@@ -1327,6 +1327,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
 
         using var issueOrder = CreatePatientRequest(HttpMethod.Post,
             $"{ordersPath}/{orderId}/issue", organizationId, branchId, new { note = "Purchase order authorized." });
+        issueOrder.Headers.Add("X-Test-Subject", reviewerSubject);
         Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(issueOrder)).StatusCode);
 
         var receiptsPath = $"/api/v1/organizations/{organizationId}/procurement/goods-receipts";

@@ -103,8 +103,8 @@ public static class ProcurementEndpoints
         var lines = await db.PurchaseOrderLines.AsNoTracking().Where(x =>
             x.PurchaseOrderId == order.Id && x.OrganizationId == order.OrganizationId && x.BranchId == order.BranchId)
             .OrderBy(x => x.LineNumber).Select(x => new { x.Id, x.RequisitionLineId, x.LineNumber,
-                x.ItemDescription, x.OrderedQuantity, x.ReceivedQuantity, x.RemainingQuantity,
-                x.UnitCode, x.UnitPrice }).ToListAsync(ct);
+                x.ItemDescription, x.OrderedQuantity, x.ReceivedQuantity,
+                RemainingQuantity = x.OrderedQuantity - x.ReceivedQuantity, x.UnitCode, x.UnitPrice }).ToListAsync(ct);
         return new { order.Id, order.RequisitionId, order.VendorId, VendorName = vendor,
             order.PurchaseOrderNumber, order.ExpectedDeliveryDate, order.StatusCode,
             order.CreatedByIdentityId, order.IssuedByIdentityId, order.IssuedAtUtc, order.Version,

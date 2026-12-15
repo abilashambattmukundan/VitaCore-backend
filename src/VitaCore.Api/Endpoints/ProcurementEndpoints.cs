@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using VitaCore.Api.Identity;
 using VitaCore.Domain.Auditing;
+using VitaCore.Domain.Accounting;
 using VitaCore.Domain.Procurement;
 using VitaCore.Infrastructure.Persistence;
 
@@ -29,6 +30,9 @@ public sealed record CreateSupplierInvoiceRequest(Guid PurchaseOrderId, string I
     IReadOnlyList<CreateSupplierInvoiceLineRequest> Lines);
 public sealed record ApproveSupplierInvoiceRequest(string Reason);
 public sealed record ReplaceSupplierInvoiceLinesRequest(IReadOnlyList<CreateSupplierInvoiceLineRequest> Lines);
+public sealed record SupplierInvoiceJournalLineMappingRequest(Guid InvoiceLineId, Guid DebitLedgerAccountId, Guid? TaxLedgerAccountId);
+public sealed record CreateSupplierInvoiceJournalRequest(Guid FiscalPeriodId, string JournalNumber,
+    DateOnly JournalDate, Guid PayableLedgerAccountId, IReadOnlyList<SupplierInvoiceJournalLineMappingRequest> Lines);
 
 public static class ProcurementEndpoints
 {
@@ -53,6 +57,7 @@ public static class ProcurementEndpoints
         group.MapPut("/invoices/{invoiceId:guid}/lines", ReplaceSupplierInvoiceLinesAsync).RequireAuthorization(AuthorizationPolicies.SupplierInvoiceCapture);
         group.MapPost("/invoices/{invoiceId:guid}/match", MatchSupplierInvoiceAsync).RequireAuthorization(AuthorizationPolicies.SupplierInvoiceMatch);
         group.MapPost("/invoices/{invoiceId:guid}/approve", ApproveSupplierInvoiceAsync).RequireAuthorization(AuthorizationPolicies.SupplierInvoiceApprove);
+        group.MapPost("/invoices/{invoiceId:guid}/journal", CreateSupplierInvoiceJournalAsync).RequireAuthorization(AuthorizationPolicies.SupplierInvoiceJournalHandoff);
         return endpoints;
     }
 
@@ -704,6 +709,125 @@ public static class ProcurementEndpoints
         }
         return Results.Ok(new { invoice = await MapSupplierInvoiceAsync(invoice, db, ct),
             hasExceptions, message = hasExceptions ? "Invoice requires exception review; approval is blocked." : "Three-way match passed." });
+    }
+
+
+    private static async Task<IResult> CreateSupplierInvoiceJournalAsync(Guid organizationId, Guid invoiceId,
+        CreateSupplierInvoiceJournalRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await ResolveActorAsync(http, db, organizationId, branch, ct);
+        if (!actor.HasValue) return Results.Forbid();
+        var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault()?.Trim();
+        if (string.IsNullOrWhiteSpace(key) || key.Length > 120)
+            return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED" });
+        var invoice = await db.SupplierInvoices.SingleOrDefaultAsync(x => x.Id == invoiceId &&
+            x.OrganizationId == organizationId && x.BranchId == branch, ct);
+        if (invoice is null) return Results.NotFound();
+        if (invoice.StatusCode == AccountsPayableStatuses.JournalReady && invoice.JournalEntryId.HasValue)
+        {
+            var prior = await db.JournalEntries.AsNoTracking().SingleOrDefaultAsync(x =>
+                x.Id == invoice.JournalEntryId.Value && x.OrganizationId == organizationId && x.BranchId == branch, ct);
+            if (prior is null) return Results.Conflict(new { code = "INVOICE_JOURNAL_LINK_INVALID" });
+            if (prior.IdempotencyKey != key) return Results.Conflict(new { code = "INVOICE_JOURNAL_ALREADY_CREATED" });
+            var priorLines = await db.JournalLines.AsNoTracking().Where(x => x.JournalEntryId == prior.Id)
+                .OrderBy(x => x.LineNumber).Select(x => new { x.Id, x.LineNumber, x.LedgerAccountId,
+                    x.DebitAmount, x.CreditAmount, x.Memo }).ToListAsync(ct);
+            return Results.Ok(new { id = prior.Id, prior.JournalNumber, prior.JournalDate, prior.StatusCode,
+                prior.FiscalPeriodId, Lines = priorLines, invoiceId = invoice.Id });
+        }
+        if (invoice.StatusCode != AccountsPayableStatuses.Approved)
+            return Results.Conflict(new { code = "INVOICE_NOT_APPROVED_FOR_JOURNAL" });
+        if (request.Lines is null || request.Lines.Count is < 1 or > 200)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = ["Every invoice line requires an explicit accounting mapping."] });
+        var invoiceLines = await db.SupplierInvoiceLines.Where(x => x.InvoiceId == invoice.Id &&
+            x.OrganizationId == organizationId && x.BranchId == branch).OrderBy(x => x.LineNumber).ToListAsync(ct);
+        if (invoiceLines.Count != request.Lines.Count ||
+            request.Lines.Select(x => x.InvoiceLineId).Distinct().Count() != request.Lines.Count ||
+            invoiceLines.Any(line => request.Lines.All(mapping => mapping.InvoiceLineId != line.Id)))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = ["Provide exactly one mapping for every invoice line."] });
+        var period = await db.FiscalPeriods.SingleOrDefaultAsync(x => x.Id == request.FiscalPeriodId &&
+            x.OrganizationId == organizationId && x.BranchId == branch && x.StatusCode == AccountingStatuses.Open, ct);
+        if (period is null || request.JournalDate < period.StartsOn || request.JournalDate > period.EndsOn)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["fiscalPeriodId"] = ["An open branch fiscal period containing the journal date is required."] });
+        var accountIds = request.Lines.SelectMany(x => x.TaxLedgerAccountId.HasValue
+                ? new[] { x.DebitLedgerAccountId, x.TaxLedgerAccountId.Value }
+                : new[] { x.DebitLedgerAccountId })
+            .Append(request.PayableLedgerAccountId).Distinct().ToArray();
+        if (accountIds.Contains(Guid.Empty))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["accounts"] = ["Every journal account must be selected."] });
+        foreach (var line in invoiceLines)
+        {
+            var mapping = request.Lines.Single(x => x.InvoiceLineId == line.Id);
+            if (line.TaxAmount > 0 && !mapping.TaxLedgerAccountId.HasValue)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = ["A tax ledger account is required when a line has a tax amount."] });
+        }
+        var accounts = await db.LedgerAccounts.Where(x => accountIds.Contains(x.Id) &&
+            x.OrganizationId == organizationId && x.BranchId == branch && x.IsActive).Select(x => x.Id).ToListAsync(ct);
+        if (accounts.Count != accountIds.Length)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["accounts"] = ["Every selected account must be active in the current branch."] });
+        var existingKey = await db.JournalEntries.AsNoTracking().AnyAsync(x => x.OrganizationId == organizationId &&
+            x.BranchId == branch && x.CreatedByIdentityId == actor.Value && x.IdempotencyKey == key, ct);
+        if (existingKey) return Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED" });
+        JournalEntry journal;
+        try
+        {
+            journal = new JournalEntry(organizationId, branch, period.Id, request.JournalNumber,
+                request.JournalDate, $"Supplier invoice {invoice.InvoiceNumber}", actor.Value, key);
+        }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["journal"] = [ex.Message] }); }
+        var journalLines = new List<JournalLine>();
+        try
+        {
+            var lineNumber = 1;
+            foreach (var invoiceLine in invoiceLines)
+            {
+                var mapping = request.Lines.Single(x => x.InvoiceLineId == invoiceLine.Id);
+                if (invoiceLine.LineSubtotal > 0)
+                    journalLines.Add(new JournalLine(organizationId, branch, journal.Id,
+                        mapping.DebitLedgerAccountId, lineNumber++, invoiceLine.LineSubtotal, 0,
+                        $"Invoice {invoice.InvoiceNumber} · line {invoiceLine.LineNumber} · {invoiceLine.Description}"));
+                if (invoiceLine.TaxAmount > 0)
+                    journalLines.Add(new JournalLine(organizationId, branch, journal.Id,
+                        mapping.TaxLedgerAccountId!.Value, lineNumber++, invoiceLine.TaxAmount, 0,
+                        $"Invoice {invoice.InvoiceNumber} · tax · line {invoiceLine.LineNumber}"));
+            }
+            journalLines.Add(new JournalLine(organizationId, branch, journal.Id,
+                request.PayableLedgerAccountId, lineNumber, 0, invoice.InvoiceTotal,
+                $"Accounts payable · invoice {invoice.InvoiceNumber}"));
+        }
+        catch (ArgumentException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = [ex.Message] }); }
+        var debitTotal = journalLines.Sum(x => x.DebitAmount);
+        var creditTotal = journalLines.Sum(x => x.CreditAmount);
+        if (debitTotal <= 0 || debitTotal != creditTotal || creditTotal != invoice.InvoiceTotal)
+            return Results.Conflict(new { code = "INVOICE_JOURNAL_NOT_BALANCED" });
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        db.JournalEntries.Add(journal);
+        db.JournalLines.AddRange(journalLines);
+        try { invoice.MarkJournalReady(journal.Id); }
+        catch (InvalidOperationException ex)
+        {
+            await transaction.RollbackAsync(ct);
+            return Results.Conflict(new { code = "INVOICE_JOURNAL_STATE_CONFLICT", message = ex.Message });
+        }
+        await AddAuditAsync(http, db, organizationId, actor.Value, "SUPPLIER_INVOICE_JOURNAL_DRAFT_CREATED", "JournalEntry", journal.Id);
+        await AddAuditAsync(http, db, organizationId, actor.Value, "SUPPLIER_INVOICE_HANDED_TO_ACCOUNTING", "SupplierInvoice", invoice.Id);
+        try { await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(ct);
+            return Results.Conflict(new { code = "SUPPLIER_INVOICE_CONCURRENT_UPDATE" });
+        }
+        catch (DbUpdateException)
+        {
+            await transaction.RollbackAsync(ct);
+            return Results.Conflict(new { code = "SUPPLIER_INVOICE_JOURNAL_CONFLICT" });
+        }
+        var resultLines = journalLines.Select(x => new { x.Id, x.LineNumber, x.LedgerAccountId,
+            x.DebitAmount, x.CreditAmount, x.Memo }).ToList();
+        return Results.Created($"/api/v1/organizations/{organizationId}/accounting/journals/{journal.Id}",
+            new { id = journal.Id, journal.JournalNumber, journal.JournalDate, journal.StatusCode,
+                journal.FiscalPeriodId, Lines = resultLines, invoiceId = invoice.Id });
     }
 
     private static async Task<IResult> ApproveSupplierInvoiceAsync(Guid organizationId, Guid invoiceId,

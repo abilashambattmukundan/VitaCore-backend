@@ -17,6 +17,31 @@ public static class AccountingStatuses
     public const string Credit = "CREDIT";
 }
 
+
+/// <summary>Immutable organization base-currency setting. FX conversion is not inferred.</summary>
+public sealed class AccountingBaseCurrency : Entity
+{
+    private AccountingBaseCurrency() { }
+    public AccountingBaseCurrency(Guid organizationId, string baseCurrencyCode, Guid configuredByIdentityId)
+    {
+        if (organizationId == Guid.Empty || configuredByIdentityId == Guid.Empty)
+            throw new ArgumentException("Organization and configuring identity are required.");
+        if (string.IsNullOrWhiteSpace(baseCurrencyCode) || baseCurrencyCode.Trim().Length != 3 ||
+            baseCurrencyCode.Trim().Any(c => c is < 'A' or > 'Z'))
+            throw new ArgumentException("Base currency must be a three-letter uppercase ISO code.", nameof(baseCurrencyCode));
+        OrganizationId = organizationId;
+        BaseCurrencyCode = baseCurrencyCode.Trim();
+        ConfiguredByIdentityId = configuredByIdentityId;
+        ConfiguredAtUtc = DateTimeOffset.UtcNow;
+        Version = 1;
+    }
+    public Guid OrganizationId { get; private set; }
+    public string BaseCurrencyCode { get; private set; } = string.Empty;
+    public Guid ConfiguredByIdentityId { get; private set; }
+    public DateTimeOffset ConfiguredAtUtc { get; private set; }
+    public int Version { get; private set; }
+}
+
 public sealed class LedgerAccount : Entity
 {
     private LedgerAccount() { }

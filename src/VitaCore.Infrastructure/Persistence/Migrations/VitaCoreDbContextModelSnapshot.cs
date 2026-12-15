@@ -121,6 +121,172 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.ToTable("journal_lines", "vitacore", t => { t.HasCheckConstraint("CK_journal_lines_amount", "\"DebitAmount\" >= 0 AND \"CreditAmount\" >= 0 AND ((\"DebitAmount\" > 0 AND \"CreditAmount\" = 0) OR (\"CreditAmount\" > 0 AND \"DebitAmount\" = 0))"); t.HasCheckConstraint("CK_journal_lines_number", "\"LineNumber\" > 0"); });
                 });
 
+            modelBuilder.Entity("VitaCore.Domain.Procurement.ProcurementVendor", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<string>("CategoryCode").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)");
+                    b.Property<string>("ContactName").HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("CreatedByIdentityId").HasColumnType("uuid");
+                    b.Property<string>("Email").HasMaxLength(254).HasColumnType("character varying(254)");
+                    b.Property<string>("LegalName").IsRequired().HasMaxLength(200).HasColumnType("character varying(200)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<string>("Phone").HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<Guid?>("ReviewedByIdentityId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset?>("ReviewedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("ReviewReason").HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<string>("StatusCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("VendorCode").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("CreatedByIdentityId");
+                    b.HasIndex("ReviewedByIdentityId");
+                    b.HasIndex("OrganizationId", "BranchId", "VendorCode").IsUnique();
+                    b.ToTable("procurement_vendors", "vitacore", t => t.HasCheckConstraint("CK_procurement_vendors_status", "\"StatusCode\" IN ('UNDER_REVIEW','ACTIVE','BLOCKED')"));
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Procurement.PurchaseRequisition", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateOnly>("RequiredBy").HasColumnType("date");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("CreatedByIdentityId").HasColumnType("uuid");
+                    b.Property<string>("DepartmentCode").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<decimal>("EstimatedTotal").HasPrecision(18, 2).HasColumnType("numeric(18,2)");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<string>("Purpose").IsRequired().HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<string>("RequisitionNumber").IsRequired().HasMaxLength(48).HasColumnType("character varying(48)");
+                    b.Property<Guid>("RequestedByIdentityId").HasColumnType("uuid");
+                    b.Property<Guid?>("ReviewedByIdentityId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset?>("ReviewedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("ReviewReason").HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<string>("StatusCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("CreatedByIdentityId");
+                    b.HasIndex("RequestedByIdentityId");
+                    b.HasIndex("ReviewedByIdentityId");
+                    b.HasIndex("OrganizationId", "BranchId", "CreatedByIdentityId", "IdempotencyKey").IsUnique();
+                    b.HasIndex("OrganizationId", "BranchId", "RequisitionNumber").IsUnique();
+                    b.ToTable("purchase_requisitions", "vitacore", t => { t.HasCheckConstraint("CK_purchase_requisitions_status", "\"StatusCode\" IN ('DRAFT','SUBMITTED','APPROVED','REJECTED','ORDERED','PARTIALLY_RECEIVED','RECEIVED')"); t.HasCheckConstraint("CK_purchase_requisitions_estimated_total", "\"EstimatedTotal\" > 0"); t.HasCheckConstraint("CK_purchase_requisitions_version", "\"Version\" > 0"); });
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Procurement.PurchaseRequisitionLine", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("ItemDescription").IsRequired().HasMaxLength(240).HasColumnType("character varying(240)");
+                    b.Property<int>("LineNumber").HasColumnType("integer");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<Guid>("RequisitionId").HasColumnType("uuid");
+                    b.Property<decimal>("Quantity").HasPrecision(18, 3).HasColumnType("numeric(18,3)");
+                    b.Property<string>("UnitCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<decimal>("EstimatedUnitPrice").HasPrecision(18, 2).HasColumnType("numeric(18,2)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("RequisitionId");
+                    b.HasIndex("RequisitionId", "LineNumber").IsUnique();
+                    b.ToTable("purchase_requisition_lines", "vitacore", t => { t.HasCheckConstraint("CK_purchase_requisition_lines_quantity", "\"Quantity\" > 0"); t.HasCheckConstraint("CK_purchase_requisition_lines_price", "\"EstimatedUnitPrice\" >= 0"); });
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Procurement.PurchaseOrder", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("CreatedByIdentityId").HasColumnType("uuid");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<DateOnly>("ExpectedDeliveryDate").HasColumnType("date");
+                    b.Property<Guid?>("IssuedByIdentityId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset?>("IssuedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<string>("PurchaseOrderNumber").IsRequired().HasMaxLength(48).HasColumnType("character varying(48)");
+                    b.Property<Guid>("RequisitionId").HasColumnType("uuid");
+                    b.Property<string>("StatusCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<Guid>("VendorId").HasColumnType("uuid");
+                    b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("CreatedByIdentityId");
+                    b.HasIndex("IssuedByIdentityId");
+                    b.HasIndex("RequisitionId").IsUnique();
+                    b.HasIndex("VendorId");
+                    b.HasIndex("OrganizationId", "BranchId", "CreatedByIdentityId", "IdempotencyKey").IsUnique();
+                    b.HasIndex("OrganizationId", "BranchId", "PurchaseOrderNumber").IsUnique();
+                    b.ToTable("purchase_orders", "vitacore", t => t.HasCheckConstraint("CK_purchase_orders_status", "\"StatusCode\" IN ('DRAFT','ISSUED','PARTIALLY_RECEIVED','RECEIVED','CANCELLED')"));
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Procurement.PurchaseOrderLine", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("ItemDescription").IsRequired().HasMaxLength(240).HasColumnType("character varying(240)");
+                    b.Property<int>("LineNumber").HasColumnType("integer");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<Guid>("PurchaseOrderId").HasColumnType("uuid");
+                    b.Property<Guid>("RequisitionLineId").HasColumnType("uuid");
+                    b.Property<decimal>("OrderedQuantity").HasPrecision(18, 3).HasColumnType("numeric(18,3)");
+                    b.Property<decimal>("ReceivedQuantity").HasPrecision(18, 3).HasColumnType("numeric(18,3)");
+                    b.Property<string>("UnitCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<decimal>("UnitPrice").HasPrecision(18, 2).HasColumnType("numeric(18,2)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("PurchaseOrderId");
+                    b.HasIndex("RequisitionLineId").IsUnique();
+                    b.HasIndex("PurchaseOrderId", "LineNumber").IsUnique();
+                    b.ToTable("purchase_order_lines", "vitacore", t => { t.HasCheckConstraint("CK_purchase_order_lines_quantity", "\"OrderedQuantity\" > 0 AND \"ReceivedQuantity\" >= 0 AND \"ReceivedQuantity\" <= \"OrderedQuantity\""); t.HasCheckConstraint("CK_purchase_order_lines_price", "\"UnitPrice\" >= 0"); });
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Procurement.GoodsReceipt", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<Guid>("PurchaseOrderId").HasColumnType("uuid");
+                    b.Property<DateOnly>("ReceivedOn").HasColumnType("date");
+                    b.Property<DateTimeOffset>("ReceivedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("ReceivedByIdentityId").HasColumnType("uuid");
+                    b.Property<string>("ReceiptNumber").IsRequired().HasMaxLength(48).HasColumnType("character varying(48)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("PurchaseOrderId");
+                    b.HasIndex("ReceivedByIdentityId");
+                    b.HasIndex("OrganizationId", "BranchId", "ReceivedByIdentityId", "IdempotencyKey").IsUnique();
+                    b.HasIndex("OrganizationId", "BranchId", "ReceiptNumber").IsUnique();
+                    b.ToTable("goods_receipts", "vitacore");
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Procurement.GoodsReceiptLine", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("GoodsReceiptId").HasColumnType("uuid");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<Guid>("PurchaseOrderLineId").HasColumnType("uuid");
+                    b.Property<decimal>("ReceivedQuantity").HasPrecision(18, 3).HasColumnType("numeric(18,3)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("PurchaseOrderLineId");
+                    b.HasIndex("GoodsReceiptId", "PurchaseOrderLineId").IsUnique();
+                    b.ToTable("goods_receipt_lines", "vitacore", t => t.HasCheckConstraint("CK_goods_receipt_lines_quantity", "\"ReceivedQuantity\" > 0"));
+                });
+
             modelBuilder.Entity("VitaCore.Domain.Auditing.AuditEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3115,6 +3281,58 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Accounting.JournalEntry", null).WithMany().HasForeignKey("JournalEntryId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("VitaCore.Domain.Accounting.LedgerAccount", null).WithMany().HasForeignKey("LedgerAccountId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Procurement.ProcurementVendor", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("CreatedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ReviewedByIdentityId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+            modelBuilder.Entity("VitaCore.Domain.Procurement.PurchaseRequisition", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("CreatedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("RequestedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ReviewedByIdentityId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+            modelBuilder.Entity("VitaCore.Domain.Procurement.PurchaseRequisitionLine", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Procurement.PurchaseRequisition", null).WithMany().HasForeignKey("RequisitionId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+            modelBuilder.Entity("VitaCore.Domain.Procurement.PurchaseOrder", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("CreatedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("IssuedByIdentityId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Procurement.ProcurementVendor", null).WithMany().HasForeignKey("VendorId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Procurement.PurchaseRequisition", null).WithMany().HasForeignKey("RequisitionId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+            modelBuilder.Entity("VitaCore.Domain.Procurement.PurchaseOrderLine", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Procurement.PurchaseOrder", null).WithMany().HasForeignKey("PurchaseOrderId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Procurement.PurchaseRequisitionLine", null).WithMany().HasForeignKey("RequisitionLineId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+            modelBuilder.Entity("VitaCore.Domain.Procurement.GoodsReceipt", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ReceivedByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Procurement.PurchaseOrder", null).WithMany().HasForeignKey("PurchaseOrderId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+            modelBuilder.Entity("VitaCore.Domain.Procurement.GoodsReceiptLine", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Procurement.GoodsReceipt", null).WithMany().HasForeignKey("GoodsReceiptId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Procurement.PurchaseOrderLine", null).WithMany().HasForeignKey("PurchaseOrderLineId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
 #pragma warning restore 612, 618

@@ -249,6 +249,8 @@ public static class ProcurementEndpoints
             x.OrganizationId == organizationId && x.BranchId == branch, ct);
         if (req is null) return Results.NotFound();
         if (req.RequestedByIdentityId != actor.Value) return Results.Forbid();
+        if (req.StatusCode != ProcurementStatuses.Draft)
+            return Results.Ok(await MapRequisitionAsync(req, db, ct));
         try { req.Submit(); }
         catch (InvalidOperationException ex) { return Results.Conflict(new { code = "REQUISITION_NOT_DRAFT", message = ex.Message }); }
         await AddAuditAsync(http, db, organizationId, actor.Value, "PURCHASE_REQUISITION_SUBMITTED", "PurchaseRequisition", req.Id);
@@ -348,7 +350,8 @@ public static class ProcurementEndpoints
         var order = await db.PurchaseOrders.SingleOrDefaultAsync(x => x.Id == purchaseOrderId &&
             x.OrganizationId == organizationId && x.BranchId == branch, ct);
         if (order is null) return Results.NotFound();
-        if (order.StatusCode == ProcurementStatuses.Issued) return Results.Ok(await MapPurchaseOrderAsync(order, db, ct));
+        if (order.StatusCode is ProcurementStatuses.Issued or ProcurementStatuses.PartiallyReceived or ProcurementStatuses.Received)
+            return Results.Ok(await MapPurchaseOrderAsync(order, db, ct));
         var vendorActive = await db.ProcurementVendors.AnyAsync(x => x.Id == order.VendorId &&
             x.OrganizationId == organizationId && x.BranchId == branch && x.StatusCode == ProcurementStatuses.Active, ct);
         if (!vendorActive) return Results.Conflict(new { code = "VENDOR_NOT_ACTIVE" });

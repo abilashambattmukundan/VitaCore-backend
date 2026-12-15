@@ -64,7 +64,7 @@ public static class AuthorizationPolicies
             Add(options, OrderDepartmentExecute, "ORDER.DEPARTMENT_EXECUTE");
             Add(options, OrderDepartmentReview, "ORDER.DEPARTMENT_REVIEW");
             Add(options, OrderCancel, "ORDER.CANCEL");
-        Add(options, OrderReplace, "ORDER.REPLACE", "ORDER.CANCEL", "ORDER.CREATE");
+        AddAll(options, OrderReplace, "ORDER.REPLACE", "ORDER.CANCEL", "ORDER.CREATE");
             Add(options, MedicationSafetyReview, "MEDICATION.SAFETY_REVIEW");
             Add(options, MedicationAuthorize, "MEDICATION.AUTHORIZE");
             Add(options, AllergyRead, "ALLERGY.READ", "ALLERGY.MANAGE", "ALLERGY.VERIFY");

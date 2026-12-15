@@ -69,6 +69,10 @@ public static class AuthorizationPolicies
     public const string PurchaseOrderCreate = "procurement.purchase-order.create";
     public const string PurchaseOrderIssue = "procurement.purchase-order.issue";
     public const string GoodsReceiptRecord = "procurement.goods-receipt.record";
+    public const string SupplierInvoiceRead = "procurement.invoice.read";
+    public const string SupplierInvoiceCapture = "procurement.invoice.capture";
+    public const string SupplierInvoiceMatch = "procurement.invoice.match";
+    public const string SupplierInvoiceApprove = "procurement.invoice.approve";
 
     public static void AddVitaCorePolicies(this IServiceCollection services)
     {
@@ -136,6 +140,10 @@ public static class AuthorizationPolicies
             Add(options, PurchaseOrderCreate, "PURCHASE_ORDER.CREATE");
             Add(options, PurchaseOrderIssue, "PURCHASE_ORDER.ISSUE");
             Add(options, GoodsReceiptRecord, "GOODS_RECEIPT.RECORD");
+            Add(options, SupplierInvoiceRead, "PROCUREMENT.READ", "PROCUREMENT.MANAGE", "SUPPLIER_INVOICE.READ", "SUPPLIER_INVOICE.CAPTURE", "SUPPLIER_INVOICE.MATCH", "SUPPLIER_INVOICE.APPROVE");
+            Add(options, SupplierInvoiceCapture, "SUPPLIER_INVOICE.CAPTURE");
+            Add(options, SupplierInvoiceMatch, "SUPPLIER_INVOICE.MATCH");
+            AddAll(options, SupplierInvoiceApprove, "SUPPLIER_INVOICE.APPROVE", "PROCUREMENT.READ");
         });
     }
 

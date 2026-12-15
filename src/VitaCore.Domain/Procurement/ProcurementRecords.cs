@@ -374,7 +374,8 @@ public sealed class SupplierInvoice : Entity
     {
         if (StatusCode is not (AccountsPayableStatuses.Draft or AccountsPayableStatuses.Exception))
             throw new InvalidOperationException("Only draft or exception invoices can be matched.");
-        if (matcherId == Guid.Empty) throw new ArgumentException("Matcher is required.");
+        if (matcherId == Guid.Empty || matcherId == CreatedByIdentityId)
+            throw new InvalidOperationException("Invoice matching requires a reviewer separate from the creator.");
         MatchedByIdentityId = matcherId; MatchedAtUtc = now ?? DateTimeOffset.UtcNow;
         StatusCode = hasUnresolvedExceptions ? AccountsPayableStatuses.Exception : AccountsPayableStatuses.Matched;
         Version++; MarkUpdated(MatchedAtUtc);

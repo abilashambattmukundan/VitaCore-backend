@@ -8,6 +8,7 @@ using VitaCore.Infrastructure.Persistence;
 namespace VitaCore.Api.Endpoints;
 
 public sealed record CreateLedgerAccountRequest(string Code, string Name, string AccountTypeCode, string NormalBalanceCode);
+public sealed record SetAccountingBaseCurrencyRequest(string BaseCurrencyCode);
 public sealed record CreateFiscalPeriodRequest(string PeriodCode, DateOnly StartsOn, DateOnly EndsOn);
 public sealed record CloseFiscalPeriodRequest(string Reason);
 public sealed record CreateJournalLineRequest(Guid LedgerAccountId, decimal DebitAmount, decimal CreditAmount, string? Memo);
@@ -22,6 +23,8 @@ public static class AccountingEndpoints
         var group = endpoints.MapGroup("/api/v1/organizations/{organizationId:guid}/accounting")
             .WithTags("Accounting").RequireAuthorization();
         group.MapGet("/accounts", ListAccountsAsync).RequireAuthorization(AuthorizationPolicies.AccountRead);
+        group.MapGet("/settings/base-currency", GetBaseCurrencyAsync).RequireAuthorization(AuthorizationPolicies.AccountRead);
+        group.MapPost("/settings/base-currency", SetBaseCurrencyAsync).RequireAuthorization(AuthorizationPolicies.AccountManage);
         group.MapPost("/accounts", CreateAccountAsync).RequireAuthorization(AuthorizationPolicies.AccountManage);
         group.MapGet("/periods", ListPeriodsAsync).RequireAuthorization(AuthorizationPolicies.PeriodRead);
         group.MapPost("/periods", CreatePeriodAsync).RequireAuthorization(AuthorizationPolicies.PeriodManage);
@@ -148,6 +151,43 @@ public static class AccountingEndpoints
             DebitTotal = debitTotal, CreditTotal = creditTotal,
             IsBalanced = debitTotal == creditTotal, Accounts = rows
         });
+    }
+
+
+    private static async Task<IResult> GetBaseCurrencyAsync(Guid organizationId, HttpContext http,
+        VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await ResolveActorAsync(http, db, organizationId, branch, ct);
+        if (!actor.HasValue) return Results.Forbid();
+        var setting = await db.AccountingBaseCurrencies.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.OrganizationId == organizationId, ct);
+        return setting is null ? Results.NotFound(new { code = "ACCOUNTING_BASE_CURRENCY_NOT_CONFIGURED" }) :
+            Results.Ok(new { setting.BaseCurrencyCode, setting.ConfiguredByIdentityId, setting.ConfiguredAtUtc, setting.Version });
+    }
+
+    private static async Task<IResult> SetBaseCurrencyAsync(Guid organizationId,
+        SetAccountingBaseCurrencyRequest request, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
+    {
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await ResolveActorAsync(http, db, organizationId, branch, ct);
+        if (!actor.HasValue) return Results.Forbid();
+        var code = request.BaseCurrencyCode?.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(code) || code.Length != 3 || code.Any(c => c is < 'A' or > 'Z'))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["baseCurrencyCode"] = ["Enter a three-letter ISO currency code."] });
+        var existing = await db.AccountingBaseCurrencies.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.OrganizationId == organizationId, ct);
+        if (existing is not null)
+            return existing.BaseCurrencyCode == code
+                ? Results.Ok(new { existing.BaseCurrencyCode, existing.ConfiguredByIdentityId, existing.ConfiguredAtUtc, existing.Version })
+                : Results.Conflict(new { code = "ACCOUNTING_BASE_CURRENCY_IMMUTABLE", message = "The organization base currency is immutable after configuration. A governed migration process is required to change it." });
+        var setting = new AccountingBaseCurrency(organizationId, code, actor.Value);
+        db.AccountingBaseCurrencies.Add(setting);
+        await AddAuditAsync(http, db, organizationId, actor.Value, "ACCOUNTING_BASE_CURRENCY_CONFIGURED", "AccountingBaseCurrency", setting.Id);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) { return Results.Conflict(new { code = "ACCOUNTING_BASE_CURRENCY_ALREADY_CONFIGURED" }); }
+        return Results.Created($"/api/v1/organizations/{organizationId}/accounting/settings/base-currency",
+            new { setting.BaseCurrencyCode, setting.ConfiguredByIdentityId, setting.ConfiguredAtUtc, setting.Version });
     }
 
     private static async Task<IResult> ListAccountsAsync(Guid organizationId, HttpContext http,

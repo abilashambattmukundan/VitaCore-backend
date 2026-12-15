@@ -772,6 +772,12 @@ public static class ProcurementEndpoints
         }
         if (invoice.StatusCode != AccountsPayableStatuses.Approved)
             return Results.Conflict(new { code = "INVOICE_NOT_APPROVED_FOR_JOURNAL" });
+        var currencySetting = await db.AccountingBaseCurrencies.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.OrganizationId == organizationId, ct);
+        if (currencySetting is null)
+            return Results.Conflict(new { code = "ACCOUNTING_BASE_CURRENCY_NOT_CONFIGURED", message = "Configure the organization's base currency before creating accounting journals." });
+        if (invoice.CurrencyCode != currencySetting.BaseCurrencyCode)
+            return Results.Conflict(new { code = "INVOICE_CURRENCY_REQUIRES_APPROVED_FX", message = "This invoice currency differs from the configured accounting base currency. An approved FX workflow is required before journal handoff." });
         if (request.Lines is null || request.Lines.Count is < 1 or > 200)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = ["Every invoice line requires an explicit accounting mapping."] });
         var invoiceLines = await db.SupplierInvoiceLines.Where(x => x.InvoiceId == invoice.Id &&

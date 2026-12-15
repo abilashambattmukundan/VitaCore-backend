@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using VitaCore.Infrastructure.Persistence;
 using VitaCore.Api.Endpoints;
 using VitaCore.Domain.Clinical;
+using VitaCore.Domain.Accounting;
 using VitaCore.Domain.Identity;
 
 namespace VitaCore.Tests.Api;
@@ -1011,6 +1012,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             var reviewerMembership = new OrganizationMembership(reviewer.Id, organizationId, adminMembership.RoleId);
             db.OrganizationMemberships.Add(reviewerMembership);
             db.BranchMemberships.Add(new BranchMembership(reviewerMembership.Id, branchId));
+            db.AccountingBaseCurrencies.Add(new AccountingBaseCurrency(organizationId, "INR", actorId));
             await db.SaveChangesAsync();
         }
 

@@ -1091,6 +1091,130 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(reviewerId, reviewed.GetProperty("reviewedByIdentityId").GetGuid());
     }
 
+    [Fact]
+    public async Task Accounting_ledger_enforces_balanced_posting_open_periods_and_idempotent_reversals()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+        }
+
+        async Task<Guid> CreateAccountAsync(string code, string name, string type, string normal)
+        {
+            using var request = CreatePatientRequest(HttpMethod.Post,
+                $"/api/v1/organizations/{organizationId}/accounting/accounts", organizationId, branchId,
+                new { code, name, accountTypeCode = type, normalBalanceCode = normal });
+            var response = await _client.SendAsync(request);
+            Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        }
+
+        var cashId = await CreateAccountAsync("1000", "Cash at bank", "ASSET", "DEBIT");
+        var revenueId = await CreateAccountAsync("4000", "Clinical revenue", "INCOME", "CREDIT");
+
+        using var invalidAccount = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/accounting/accounts", organizationId, branchId,
+            new { code = "1100", name = "Invalid normal balance", accountTypeCode = "ASSET", normalBalanceCode = "CREDIT" });
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.SendAsync(invalidAccount)).StatusCode);
+
+        using var createPeriod = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/accounting/periods", organizationId, branchId,
+            new { periodCode = "DEC-2026", startsOn = new DateOnly(2026, 12, 1), endsOn = new DateOnly(2026, 12, 31) });
+        var periodResponse = await _client.SendAsync(createPeriod);
+        Assert.True(periodResponse.StatusCode == HttpStatusCode.Created, await periodResponse.Content.ReadAsStringAsync());
+        var periodId = (await periodResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        using var overlapPeriod = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/accounting/periods", organizationId, branchId,
+            new { periodCode = "DEC-2026-OVERLAP", startsOn = new DateOnly(2026, 12, 15), endsOn = new DateOnly(2027, 1, 15) });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(overlapPeriod)).StatusCode);
+
+        var journalPath = $"/api/v1/organizations/{organizationId}/accounting/journals";
+        var journalBody = new
+        {
+            fiscalPeriodId = periodId, journalNumber = "JRN-DEC-001",
+            journalDate = new DateOnly(2026, 12, 15), description = "Patient service receipts",
+            lines = new[] {
+                new { ledgerAccountId = cashId, debitAmount = 125.50m, creditAmount = 0m, memo = "Cash received" },
+                new { ledgerAccountId = revenueId, debitAmount = 0m, creditAmount = 125.50m, memo = "Service revenue" }
+            }
+        };
+        using var createJournal = CreatePatientRequest(HttpMethod.Post, journalPath, organizationId, branchId, journalBody);
+        createJournal.Headers.Add("Idempotency-Key", "account-journal-001");
+        var journalResponse = await _client.SendAsync(createJournal);
+        Assert.True(journalResponse.StatusCode == HttpStatusCode.Created, await journalResponse.Content.ReadAsStringAsync());
+        var journal = await journalResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var journalId = journal.GetProperty("id").GetGuid();
+        Assert.Equal("DRAFT", journal.GetProperty("statusCode").GetString());
+
+        using var replayJournal = CreatePatientRequest(HttpMethod.Post, journalPath, organizationId, branchId, journalBody);
+        replayJournal.Headers.Add("Idempotency-Key", "account-journal-001");
+        var replayResponse = await _client.SendAsync(replayJournal);
+        Assert.Equal(HttpStatusCode.OK, replayResponse.StatusCode);
+        Assert.Equal(journalId, (await replayResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
+
+        using var postJournal = CreatePatientRequest(HttpMethod.Post,
+            $"{journalPath}/{journalId}/post", organizationId, branchId);
+        var postResponse = await _client.SendAsync(postJournal);
+        Assert.Equal(HttpStatusCode.OK, postResponse.StatusCode);
+        var posted = await postResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("POSTED", posted.GetProperty("statusCode").GetString());
+        Assert.Equal(125.50m, posted.GetProperty("debitTotal").GetDecimal());
+        Assert.Equal(125.50m, posted.GetProperty("creditTotal").GetDecimal());
+
+        var reversalBody = new { fiscalPeriodId = periodId, journalNumber = "JRN-DEC-001-R",
+            journalDate = new DateOnly(2026, 12, 16), reason = "Correct original posting." };
+        using var reverse = CreatePatientRequest(HttpMethod.Post,
+            $"{journalPath}/{journalId}/reverse", organizationId, branchId, reversalBody);
+        reverse.Headers.Add("Idempotency-Key", "account-reversal-001");
+        var reverseResponse = await _client.SendAsync(reverse);
+        Assert.True(reverseResponse.StatusCode == HttpStatusCode.Created, await reverseResponse.Content.ReadAsStringAsync());
+        var reversal = await reverseResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var reversalId = reversal.GetProperty("id").GetGuid();
+        Assert.Equal(journalId, reversal.GetProperty("reversalOfJournalId").GetGuid());
+        Assert.Equal(125.50m, reversal.GetProperty("debitTotal").GetDecimal());
+        Assert.Equal(125.50m, reversal.GetProperty("creditTotal").GetDecimal());
+
+        using var replayReverse = CreatePatientRequest(HttpMethod.Post,
+            $"{journalPath}/{journalId}/reverse", organizationId, branchId, reversalBody);
+        replayReverse.Headers.Add("Idempotency-Key", "account-reversal-001");
+        var replayReverseResponse = await _client.SendAsync(replayReverse);
+        Assert.Equal(HttpStatusCode.OK, replayReverseResponse.StatusCode);
+        Assert.Equal(reversalId, (await replayReverseResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
+
+        using var duplicateReverse = CreatePatientRequest(HttpMethod.Post,
+            $"{journalPath}/{journalId}/reverse", organizationId, branchId,
+            new { fiscalPeriodId = periodId, journalNumber = "JRN-DEC-001-R2",
+                journalDate = new DateOnly(2026, 12, 17), reason = "Second reversal." });
+        duplicateReverse.Headers.Add("Idempotency-Key", "account-reversal-002");
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(duplicateReverse)).StatusCode);
+
+        using var createUnbalanced = CreatePatientRequest(HttpMethod.Post, journalPath, organizationId, branchId,
+            new { fiscalPeriodId = periodId, journalNumber = "JRN-DEC-002",
+                journalDate = new DateOnly(2026, 12, 15), description = "Unbalanced draft",
+                lines = new[] {
+                    new { ledgerAccountId = cashId, debitAmount = 100m, creditAmount = 0m, memo = "Debit" },
+                    new { ledgerAccountId = revenueId, debitAmount = 0m, creditAmount = 90m, memo = "Credit" }
+                } });
+        createUnbalanced.Headers.Add("Idempotency-Key", "account-journal-unbalanced");
+        var unbalancedResponse = await _client.SendAsync(createUnbalanced);
+        Assert.Equal(HttpStatusCode.Created, unbalancedResponse.StatusCode);
+        var unbalancedId = (await unbalancedResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        using var postUnbalanced = CreatePatientRequest(HttpMethod.Post,
+            $"{journalPath}/{unbalancedId}/post", organizationId, branchId);
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(postUnbalanced)).StatusCode);
+
+        using var closePeriod = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/accounting/periods/{periodId}/close",
+            organizationId, branchId, new { reason = "Attempt while a draft journal remains." });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(closePeriod)).StatusCode);
+    }
+
     private static HttpRequestMessage CreatePatientRequest(
         HttpMethod method, string path, Guid organizationId, Guid branchId, object? body = null)
     {

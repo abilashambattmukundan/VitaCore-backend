@@ -23,6 +23,30 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+
+            modelBuilder.Entity("VitaCore.Domain.Accounting.AccountingBaseCurrency", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("ConfiguredAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("ConfiguredByIdentityId").HasColumnType("uuid");
+                    b.Property<string>("BaseCurrencyCode").IsRequired().HasMaxLength(3).HasColumnType("character varying(3)");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.HasIndex("ConfiguredByIdentityId");
+                    b.HasIndex("OrganizationId").IsUnique();
+                    b.ToTable("accounting_base_currencies", "vitacore", t =>
+                        t.HasCheckConstraint("CK_accounting_base_currencies_version", "\"Version\" > 0"));
+                });
+
+            modelBuilder.Entity("VitaCore.Domain.Accounting.AccountingBaseCurrency", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ConfiguredByIdentityId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
             modelBuilder.Entity("VitaCore.Domain.Accounting.LedgerAccount", b =>
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");

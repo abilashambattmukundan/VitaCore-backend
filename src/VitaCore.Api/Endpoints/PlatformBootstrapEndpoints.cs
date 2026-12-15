@@ -57,6 +57,14 @@ public static class PlatformBootstrapEndpoints
         ("ATTENDANCE.READ","Read branch attendance records."),
         ("ATTENDANCE.MANAGE","Record manual staff check-in and check-out."),
         ("WORKFORCE.LEAVE_REVIEW","Review leave requests submitted by other staff members."),
+        ("ACCOUNT.READ","Read the branch chart of accounts and financial ledger."),
+        ("ACCOUNT.MANAGE","Create and manage ledger accounts."),
+        ("PERIOD.READ","Read fiscal periods and close status."),
+        ("PERIOD.MANAGE","Create and close fiscal periods."),
+        ("JOURNAL.READ","Read draft and posted journal entries."),
+        ("JOURNAL.CREATE","Create balanced or draft journal entries."),
+        ("JOURNAL.POST","Post balanced journals to an open fiscal period."),
+        ("JOURNAL.REVERSE","Create an auditable reversing journal for a posted entry."),
         
     ];
     public static IEndpointRouteBuilder MapPlatformBootstrapEndpoints(this IEndpointRouteBuilder endpoints)

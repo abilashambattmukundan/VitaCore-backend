@@ -145,7 +145,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("CreatedByIdentityId");
                     b.HasIndex("ReviewedByIdentityId");
                     b.HasIndex("OrganizationId", "BranchId", "VendorCode").IsUnique();
-                    b.ToTable("procurement_vendors", "vitacore", t => t.HasCheckConstraint("CK_procurement_vendors_status", "\"StatusCode\" IN ('UNDER_REVIEW','ACTIVE','BLOCKED')"); t.HasCheckConstraint("CK_procurement_vendors_version", "\"Version\" > 0"));
+                    b.ToTable("procurement_vendors", "vitacore", t => { t.HasCheckConstraint("CK_procurement_vendors_status", "\"StatusCode\" IN ('UNDER_REVIEW','ACTIVE','BLOCKED')"); t.HasCheckConstraint("CK_procurement_vendors_version", "\"Version\" > 0"); });
                 });
 
             modelBuilder.Entity("VitaCore.Domain.Procurement.PurchaseRequisition", b =>

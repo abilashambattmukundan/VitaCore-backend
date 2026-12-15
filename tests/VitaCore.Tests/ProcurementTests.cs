@@ -86,7 +86,7 @@ public sealed class ProcurementTests
         Assert.Throws<InvalidOperationException>(() => invoice.Approve(matcher, "Matcher cannot approve."));
         invoice.Approve(approver, "Three-way match independently reviewed.");
         Assert.Equal(AccountsPayableStatuses.Approved, invoice.StatusCode);
-        invoice.MarkJournalReady();
+        invoice.MarkJournalReady(Guid.NewGuid());
         Assert.Equal(AccountsPayableStatuses.JournalReady, invoice.StatusCode);
     }
 

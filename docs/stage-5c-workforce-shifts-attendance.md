@@ -1,6 +1,6 @@
 # Stage 5C — Workforce, shifts, attendance and leave
 
-**Status: Implementation in progress; CI and PostgreSQL integration validation pending.**
+**Status: Backend implementation and CI validated; browser E2E and deployment gates remain open.**
 
 ## Implemented slice
 
@@ -38,4 +38,4 @@ All routes are under /api/v1/organizations/{organizationId}/workforce and requir
 - Advanced roster rules (rotations, overtime, night differentials, public holidays, minimum staffing, fatigue constraints and on-call scheduling).
 - External HRMS or payroll integrations.
 
-Do not treat manual attendance as device-verified. Do not grant clinical privileges from a workforce profile or an expiry date. Do not mark this stage complete until PostgreSQL migration and API integration tests, frontend tests/lint/typecheck/build and role/branch browser E2E have passed.
+Do not treat manual attendance as device-verified. Do not grant clinical privileges from a workforce profile or an expiry date. Backend CI passed on feature commit 341f0021e7e3a92c89698b30970b4b9df3a4d78a: build, 66 tests (including PostgreSQL API integration), migration discovery, idempotent migration SQL and all 14 migrations applied to disposable PostgreSQL 16. Browser E2E, deployment configuration and external HR/payroll/credential providers remain outstanding. Do not mark the full stage complete until role/branch browser E2E has passed.

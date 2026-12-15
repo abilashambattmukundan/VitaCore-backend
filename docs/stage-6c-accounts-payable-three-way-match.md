@@ -50,3 +50,22 @@ Introduce a controlled accounts-payable workflow that reconciles supplier invoic
 ## Exit gate
 
 Stage 6C is complete only when the domain, API, persistence migration, authorization policies, frontend workspace, audit trail, concurrency controls and required integration tests are implemented and pass CI on both repositories. Production use additionally requires finance-owner approval of account mappings, variance tolerances, tax rules and segregation-of-duties policy.
+
+
+## Implementation checkpoint
+
+Implemented in the backend branch:
+- Supplier invoice and invoice-line domain records with state/version tracking and distinct creator, matcher and approver identities.
+- EF Core mappings, model snapshot and PostgreSQL migration for supplier invoice persistence.
+- Branch-scoped invoice register and capture APIs with duplicate and idempotency constraints.
+- Three-way match operation against purchase-order lines and recorded goods receipts. Matching takes row locks on the referenced purchase-order lines while calculating cumulative invoiced quantities.
+- Exact unit and unit-price checks; unresolved mismatches leave the invoice in an exception state and block approval.
+- Permission policies for invoice read, capture, match and approval, plus audit events for capture, access, match and approval.
+
+Still open:
+- Persisted, line-specific exception records and authorized exception resolution/correction workflow.
+- Configured tolerance rules and tax/rounding policy.
+- Accounting account mapping and balanced journal hand-off.
+- PostgreSQL integration coverage for concurrent duplicate capture and concurrent over-invoicing, plus successful full CI on the latest commit.
+
+This checkpoint is progress, not the Stage 6C exit gate.

@@ -18,7 +18,7 @@ public sealed class AccountingLedger : Migration
           CONSTRAINT "FK_ledger_accounts_branch" FOREIGN KEY ("BranchId") REFERENCES "vitacore"."branches" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_ledger_accounts_actor" FOREIGN KEY ("CreatedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "CK_ledger_accounts_type" CHECK ("AccountTypeCode" IN ('ASSET','LIABILITY','EQUITY','INCOME','EXPENSE')),
-          CONSTRAINT "CK_ledger_accounts_normal_balance" CHECK ("NormalBalanceCode" (("AccountTypeCode" IN ('ASSET','EXPENSE') AND "NormalBalanceCode" = 'DEBIT') OR ("AccountTypeCode" IN ('LIABILITY','EQUITY','INCOME') AND "NormalBalanceCode" = 'CREDIT')))
+          CONSTRAINT "CK_ledger_accounts_normal_balance" CHECK ((("AccountTypeCode" IN ('ASSET','EXPENSE') AND "NormalBalanceCode" = 'DEBIT') OR ("AccountTypeCode" IN ('LIABILITY','EQUITY','INCOME') AND "NormalBalanceCode" = 'CREDIT')))
         );
         CREATE UNIQUE INDEX "IX_ledger_accounts_OrganizationId_BranchId_Code" ON "vitacore"."ledger_accounts" ("OrganizationId","BranchId","Code");
         CREATE INDEX "IX_ledger_accounts_BranchId" ON "vitacore"."ledger_accounts" ("BranchId");

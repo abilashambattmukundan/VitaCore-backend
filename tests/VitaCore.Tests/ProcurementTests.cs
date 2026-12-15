@@ -50,11 +50,13 @@ public sealed class ProcurementTests
     }
 
     [Fact]
-    public void Purchase_order_must_be_issued_before_receipt()
+    public void Purchase_order_must_be_issued_by_a_separate_identity_before_receipt()
     {
+        var creator = Guid.NewGuid();
         var order = new PurchaseOrder(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            Guid.NewGuid(), "PO-01", new DateOnly(2026, 12, 30), Guid.NewGuid(), "po-key");
+            Guid.NewGuid(), "PO-01", new DateOnly(2026, 12, 30), creator, "po-key");
         Assert.Throws<InvalidOperationException>(() => order.UpdateReceiptStatus(false));
+        Assert.Throws<InvalidOperationException>(() => order.Issue(creator));
         order.Issue(Guid.NewGuid());
         order.UpdateReceiptStatus(false);
         Assert.Equal(ProcurementStatuses.PartiallyReceived, order.StatusCode);

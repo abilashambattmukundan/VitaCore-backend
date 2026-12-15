@@ -11,7 +11,7 @@ public sealed class SupplierInvoices : Migration
     protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
         CREATE TABLE "vitacore"."supplier_invoices" (
           "Id" uuid PRIMARY KEY, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,
-          "OrganizationId" uuid NOT NULL, "BranchId" uuid NOT NULL, "VendorId" uuid NOT NULL,
+          "OrganizationId" uuid NOT NULL, "BranchId" uuid NOT NULL, "VendorId" uuid NOT NULL, "PurchaseOrderId" uuid NOT NULL,
           "InvoiceNumber" varchar(64) NOT NULL, "InvoiceDate" date NOT NULL, "DueDate" date NOT NULL,
           "CurrencyCode" varchar(3) NOT NULL, "CreatedByIdentityId" uuid NOT NULL,
           "IdempotencyKey" varchar(120) NOT NULL, "StatusCode" varchar(24) NOT NULL,
@@ -22,6 +22,7 @@ public sealed class SupplierInvoices : Migration
           CONSTRAINT "FK_supplier_invoices_org" FOREIGN KEY ("OrganizationId") REFERENCES "vitacore"."organizations" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_supplier_invoices_branch" FOREIGN KEY ("BranchId") REFERENCES "vitacore"."branches" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_supplier_invoices_vendor" FOREIGN KEY ("VendorId") REFERENCES "vitacore"."procurement_vendors" ("Id") ON DELETE RESTRICT,
+          CONSTRAINT "FK_supplier_invoices_purchase_order" FOREIGN KEY ("PurchaseOrderId") REFERENCES "vitacore"."purchase_orders" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_supplier_invoices_creator" FOREIGN KEY ("CreatedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_supplier_invoices_matcher" FOREIGN KEY ("MatchedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_supplier_invoices_approver" FOREIGN KEY ("ApprovedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
@@ -34,6 +35,7 @@ public sealed class SupplierInvoices : Migration
         CREATE UNIQUE INDEX "IX_supplier_invoices_idempotency" ON "vitacore"."supplier_invoices" ("OrganizationId","BranchId","CreatedByIdentityId","IdempotencyKey");
         CREATE INDEX "IX_supplier_invoices_status_date" ON "vitacore"."supplier_invoices" ("OrganizationId","BranchId","StatusCode","InvoiceDate");
         CREATE INDEX "IX_supplier_invoices_VendorId" ON "vitacore"."supplier_invoices" ("VendorId");
+        CREATE INDEX "IX_supplier_invoices_PurchaseOrderId" ON "vitacore"."supplier_invoices" ("PurchaseOrderId");
 
         CREATE TABLE "vitacore"."supplier_invoice_lines" (
           "Id" uuid PRIMARY KEY, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,

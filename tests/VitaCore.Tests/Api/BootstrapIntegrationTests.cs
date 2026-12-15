@@ -1011,6 +1011,28 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         var assignment = await assignmentResponse.Content.ReadFromJsonAsync<JsonElement>();
         var assignmentId = assignment.GetProperty("id").GetGuid();
 
+        using var duplicateAssignment = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/workforce/assignments", organizationId, branchId,
+            new { staffProfileId = staffId, shiftTemplateId = shiftId, shiftDate = new DateOnly(2026, 12, 15) });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(duplicateAssignment)).StatusCode);
+
+        using var secondAssignmentRequest = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/workforce/assignments", organizationId, branchId,
+            new { staffProfileId = staffId, shiftTemplateId = shiftId, shiftDate = new DateOnly(2026, 12, 16) });
+        var secondAssignmentResponse = await _client.SendAsync(secondAssignmentRequest);
+        Assert.Equal(HttpStatusCode.Created, secondAssignmentResponse.StatusCode);
+        var secondAssignment = await secondAssignmentResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var secondAssignmentId = secondAssignment.GetProperty("id").GetGuid();
+
+        using var cancelWithoutReason = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/workforce/assignments/{secondAssignmentId}/cancel",
+            organizationId, branchId, new { reason = " " });
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.SendAsync(cancelWithoutReason)).StatusCode);
+        using var cancelWithReason = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/workforce/assignments/{secondAssignmentId}/cancel",
+            organizationId, branchId, new { reason = "Roster changed after approved leave." });
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(cancelWithReason)).StatusCode);
+
         var checkInPath = $"/api/v1/organizations/{organizationId}/workforce/attendance/check-in";
         using var checkIn = CreatePatientRequest(HttpMethod.Post, checkInPath, organizationId, branchId,
             new { shiftAssignmentId = assignmentId, attendanceDate = new DateOnly(2026, 12, 15) });
@@ -1026,6 +1048,11 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         replay.Headers.Add("Idempotency-Key", "workforce-attendance-checkin-001");
         Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(replay)).StatusCode);
 
+        using var conflictingKeyReplay = CreatePatientRequest(HttpMethod.Post, checkInPath, organizationId, branchId,
+            new { shiftAssignmentId = secondAssignmentId, attendanceDate = new DateOnly(2026, 12, 16) });
+        conflictingKeyReplay.Headers.Add("Idempotency-Key", "workforce-attendance-checkin-001");
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(conflictingKeyReplay)).StatusCode);
+
         using var checkOut = CreatePatientRequest(HttpMethod.Post,
             $"/api/v1/organizations/{organizationId}/workforce/attendance/{attendanceId}/check-out",
             organizationId, branchId);
@@ -1040,6 +1067,13 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(HttpStatusCode.Created, leaveResponse.StatusCode);
         var leave = await leaveResponse.Content.ReadFromJsonAsync<JsonElement>();
         var leaveId = leave.GetProperty("id").GetGuid();
+
+        using var overlappingLeave = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/workforce/leave-requests", organizationId, branchId,
+            new { staffProfileId = staffId, leaveTypeCode = "PERSONAL",
+                startsOn = new DateOnly(2026, 12, 21), endsOn = new DateOnly(2026, 12, 22),
+                reason = "Overlapping leave request." });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(overlappingLeave)).StatusCode);
 
         using var selfReview = CreatePatientRequest(HttpMethod.Post,
             $"/api/v1/organizations/{organizationId}/workforce/leave-requests/{leaveId}/review",

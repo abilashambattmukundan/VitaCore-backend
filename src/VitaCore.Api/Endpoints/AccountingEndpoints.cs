@@ -214,8 +214,8 @@ public static class AccountingEndpoints
         if (!TryBranch(http, out var branch)) return Results.Forbid();
         var actor = await ResolveActorAsync(http, db, organizationId, branch, ct);
         if (!actor.HasValue) return Results.Forbid();
-        var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(key) || key.Trim().Length > 120)
+        var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault()?.Trim();
+        if (string.IsNullOrWhiteSpace(key) || key.Length > 120)
             return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED" });
         if (request.Lines is null || request.Lines.Count < 2 || request.Lines.Count > 200)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = ["A journal requires between 2 and 200 lines."] });
@@ -279,6 +279,8 @@ public static class AccountingEndpoints
         var entry = await db.JournalEntries.SingleOrDefaultAsync(x => x.Id == journalId &&
             x.OrganizationId == organizationId && x.BranchId == branch, ct);
         if (entry is null) return Results.NotFound();
+        if (entry.StatusCode == AccountingStatuses.Posted)
+            return Results.Ok(await MapJournalAsync(entry, db, ct));
         var period = await db.FiscalPeriods.SingleOrDefaultAsync(x => x.Id == entry.FiscalPeriodId &&
             x.OrganizationId == organizationId && x.BranchId == branch, ct);
         if (period is null || period.StatusCode != AccountingStatuses.Open ||

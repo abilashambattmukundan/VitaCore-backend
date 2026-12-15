@@ -50,6 +50,14 @@ public static class AuthorizationPolicies
     public const string AttendanceRead = "workforce.attendance.read";
     public const string AttendanceManage = "workforce.attendance.manage";
     public const string LeaveReview = "workforce.leave.review";
+    public const string AccountRead = "account.read";
+    public const string AccountManage = "account.manage";
+    public const string PeriodRead = "account.period.read";
+    public const string PeriodManage = "account.period.manage";
+    public const string JournalRead = "account.journal.read";
+    public const string JournalCreate = "account.journal.create";
+    public const string JournalPost = "account.journal.post";
+    public const string JournalReverse = "account.journal.reverse";
 
     public static void AddVitaCorePolicies(this IServiceCollection services)
     {
@@ -98,6 +106,14 @@ public static class AuthorizationPolicies
             Add(options, AttendanceRead, "ATTENDANCE.READ", "ATTENDANCE.MANAGE");
             Add(options, AttendanceManage, "ATTENDANCE.MANAGE");
             AddAll(options, LeaveReview, "WORKFORCE.LEAVE_REVIEW", "STAFF.READ");
+            Add(options, AccountRead, "ACCOUNT.READ", "ACCOUNT.MANAGE");
+            Add(options, AccountManage, "ACCOUNT.MANAGE");
+            Add(options, PeriodRead, "PERIOD.READ", "PERIOD.MANAGE");
+            Add(options, PeriodManage, "PERIOD.MANAGE");
+            Add(options, JournalRead, "JOURNAL.READ", "JOURNAL.CREATE", "JOURNAL.POST", "JOURNAL.REVERSE");
+            Add(options, JournalCreate, "JOURNAL.CREATE");
+            Add(options, JournalPost, "JOURNAL.POST");
+            Add(options, JournalReverse, "JOURNAL.REVERSE");
         });
     }
 

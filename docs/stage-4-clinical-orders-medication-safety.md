@@ -26,7 +26,7 @@ IN PROGRESS — the first order-lifecycle slice is implemented on the backend an
 - Prescriber credential/privilege verification and a governed, versioned medication safety assessment service.
 - Department-specific SLA/escalation and on-call routing controls beyond the current accept/start/complete lifecycle. Department result receipt acknowledgement is implemented; it is not clinical interpretation or sign-off.
 - Consent-purpose enforcement across clinical reads and commands remains blocked on the hospital-approved purpose/scope/emergency-access matrix. Broader concurrency/idempotency coverage remains. Full replacement-chain navigation and cross-order audit timeline are now implemented through the audited `GET /orders/{orderId}/replacement-chain` endpoint, with cycle, broken-link, patient/encounter-boundary and 100-order limit checks.
-- Frontend medication safety assessment screens and full end-to-end lifecycle coverage for replacement chains, department receipt acknowledgement, permissions and concurrent retries.
+- Frontend medication safety assessment screens and full end-to-end lifecycle coverage for department receipt acknowledgement, permissions and concurrent retries. Replacement-chain endpoint coverage now includes an API integration assertion for ordered links and audit history.
 - External pharmacy/LIS/PACS integrations remain out of scope until configured and independently validated.
 
 ## Goals

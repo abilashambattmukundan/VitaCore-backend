@@ -49,6 +49,7 @@ public sealed class ProcurementVendor : Entity
     public Guid? ReviewedByIdentityId { get; private set; }
     public string? ReviewReason { get; private set; }
     public DateTimeOffset? ReviewedAtUtc { get; private set; }
+    public int Version { get; private set; } = 1;
 
     public void Review(bool approve, Guid reviewerId, string reason, DateTimeOffset? now = null)
     {
@@ -57,6 +58,7 @@ public sealed class ProcurementVendor : Entity
         ReviewReason = Required(reason, 1000, nameof(reason));
         ReviewedByIdentityId = reviewerId; ReviewedAtUtc = now ?? DateTimeOffset.UtcNow;
         StatusCode = approve ? ProcurementStatuses.Active : ProcurementStatuses.Blocked;
+        Version++;
         MarkUpdated(ReviewedAtUtc);
     }
 

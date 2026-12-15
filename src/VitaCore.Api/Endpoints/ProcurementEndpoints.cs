@@ -621,12 +621,26 @@ public static class ProcurementEndpoints
         catch (InvalidOperationException ex) { return Results.Conflict(new { code = "INVOICE_NOT_REVISABLE", message = ex.Message }); }
         var existing = await db.SupplierInvoiceLines.Where(x => x.InvoiceId == invoice.Id &&
             x.OrganizationId == organizationId && x.BranchId == branch).ToListAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         db.SupplierInvoiceLines.RemoveRange(existing);
-        db.SupplierInvoiceLines.AddRange(replacement);
-        await AddAuditAsync(http, db, organizationId, actor.Value, "SUPPLIER_INVOICE_LINES_REVISED", "SupplierInvoice", invoice.Id);
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { code = "SUPPLIER_INVOICE_CONCURRENT_UPDATE" }); }
-        catch (DbUpdateException) { return Results.Conflict(new { code = "SUPPLIER_INVOICE_LINE_CONFLICT" }); }
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            db.SupplierInvoiceLines.AddRange(replacement);
+            await AddAuditAsync(http, db, organizationId, actor.Value, "SUPPLIER_INVOICE_LINES_REVISED", "SupplierInvoice", invoice.Id);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(ct);
+            return Results.Conflict(new { code = "SUPPLIER_INVOICE_CONCURRENT_UPDATE" });
+        }
+        catch (DbUpdateException)
+        {
+            await transaction.RollbackAsync(ct);
+            return Results.Conflict(new { code = "SUPPLIER_INVOICE_LINE_CONFLICT" });
+        }
         return Results.Ok(await MapSupplierInvoiceAsync(invoice, db, ct));
     }
 

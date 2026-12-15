@@ -139,12 +139,13 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.Property<string>("StatusCode").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
                     b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<string>("VendorCode").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+                    b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");
                     b.HasKey("Id");
                     b.HasIndex("BranchId");
                     b.HasIndex("CreatedByIdentityId");
                     b.HasIndex("ReviewedByIdentityId");
                     b.HasIndex("OrganizationId", "BranchId", "VendorCode").IsUnique();
-                    b.ToTable("procurement_vendors", "vitacore", t => t.HasCheckConstraint("CK_procurement_vendors_status", "\"StatusCode\" IN ('UNDER_REVIEW','ACTIVE','BLOCKED')"));
+                    b.ToTable("procurement_vendors", "vitacore", t => t.HasCheckConstraint("CK_procurement_vendors_status", "\"StatusCode\" IN ('UNDER_REVIEW','ACTIVE','BLOCKED')"); t.HasCheckConstraint("CK_procurement_vendors_version", "\"Version\" > 0"));
                 });
 
             modelBuilder.Entity("VitaCore.Domain.Procurement.PurchaseRequisition", b =>

@@ -59,6 +59,15 @@ public static class AuthorizationPolicies
     public const string JournalPost = "account.journal.post";
     public const string JournalReverse = "account.journal.reverse";
     public const string TrialBalanceRead = "account.trial-balance.read";
+    public const string ProcurementRead = "procurement.read";
+    public const string ProcurementManage = "procurement.manage";
+    public const string VendorReview = "procurement.vendor.review";
+    public const string RequisitionCreate = "procurement.requisition.create";
+    public const string RequisitionSubmit = "procurement.requisition.submit";
+    public const string RequisitionReview = "procurement.requisition.review";
+    public const string PurchaseOrderCreate = "procurement.purchase-order.create";
+    public const string PurchaseOrderIssue = "procurement.purchase-order.issue";
+    public const string GoodsReceiptRecord = "procurement.goods-receipt.record";
 
     public static void AddVitaCorePolicies(this IServiceCollection services)
     {
@@ -116,6 +125,15 @@ public static class AuthorizationPolicies
             Add(options, JournalPost, "JOURNAL.POST");
             Add(options, JournalReverse, "JOURNAL.REVERSE");
             AddAll(options, TrialBalanceRead, "ACCOUNT.READ", "JOURNAL.READ", "TRIAL_BALANCE.READ");
+            Add(options, ProcurementRead, "PROCUREMENT.READ", "PROCUREMENT.MANAGE", "REQUISITION.CREATE", "REQUISITION.SUBMIT", "REQUISITION.REVIEW", "PURCHASE_ORDER.CREATE", "PURCHASE_ORDER.ISSUE", "GOODS_RECEIPT.RECORD", "VENDOR.REVIEW");
+            Add(options, ProcurementManage, "PROCUREMENT.MANAGE");
+            Add(options, VendorReview, "VENDOR.REVIEW");
+            Add(options, RequisitionCreate, "REQUISITION.CREATE");
+            Add(options, RequisitionSubmit, "REQUISITION.SUBMIT");
+            AddAll(options, RequisitionReview, "REQUISITION.REVIEW", "PROCUREMENT.READ");
+            Add(options, PurchaseOrderCreate, "PURCHASE_ORDER.CREATE");
+            Add(options, PurchaseOrderIssue, "PURCHASE_ORDER.ISSUE");
+            Add(options, GoodsReceiptRecord, "GOODS_RECEIPT.RECORD");
         });
     }
 

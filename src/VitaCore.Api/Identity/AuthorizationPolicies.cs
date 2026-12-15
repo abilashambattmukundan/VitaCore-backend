@@ -58,6 +58,7 @@ public static class AuthorizationPolicies
     public const string JournalCreate = "account.journal.create";
     public const string JournalPost = "account.journal.post";
     public const string JournalReverse = "account.journal.reverse";
+    public const string TrialBalanceRead = "account.trial-balance.read";
 
     public static void AddVitaCorePolicies(this IServiceCollection services)
     {
@@ -114,6 +115,7 @@ public static class AuthorizationPolicies
             Add(options, JournalCreate, "JOURNAL.CREATE");
             Add(options, JournalPost, "JOURNAL.POST");
             Add(options, JournalReverse, "JOURNAL.REVERSE");
+            AddAll(options, TrialBalanceRead, "ACCOUNT.READ", "JOURNAL.READ", "TRIAL_BALANCE.READ");
         });
     }
 

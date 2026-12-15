@@ -79,6 +79,8 @@ public sealed class ProcurementTests
         invoice.MarkMatched(matcher, hasUnresolvedExceptions: true);
         Assert.Equal(AccountsPayableStatuses.Exception, invoice.StatusCode);
         Assert.Throws<InvalidOperationException>(() => invoice.Approve(approver, "Exceptions remain."));
+        invoice.SetTotals(95m, 18m);
+        Assert.Equal(AccountsPayableStatuses.Draft, invoice.StatusCode);
         invoice.MarkMatched(matcher, hasUnresolvedExceptions: false);
         Assert.Throws<InvalidOperationException>(() => invoice.Approve(creator, "Creator cannot approve."));
         Assert.Throws<InvalidOperationException>(() => invoice.Approve(matcher, "Matcher cannot approve."));

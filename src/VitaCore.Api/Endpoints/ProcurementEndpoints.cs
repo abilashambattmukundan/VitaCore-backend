@@ -677,12 +677,21 @@ public static class ProcurementEndpoints
         var purchaseOrder = await db.PurchaseOrders.AsNoTracking().SingleOrDefaultAsync(x =>
             x.Id == invoice.PurchaseOrderId && x.OrganizationId == organizationId && x.BranchId == branch, ct);
         if (purchaseOrder is null) return Results.Conflict(new { code = "INVOICE_PURCHASE_ORDER_NOT_FOUND" });
-        var hasExceptions = !string.Equals(invoice.CurrencyCode, purchaseOrder.CurrencyCode, StringComparison.Ordinal);
+        var exceptions = new List<object>();
+        if (!string.Equals(invoice.CurrencyCode, purchaseOrder.CurrencyCode, StringComparison.Ordinal))
+            exceptions.Add(new { code = "CURRENCY_MISMATCH", lineNumber = (int?)null,
+                message = purchaseOrder.CurrencyCode is null
+                    ? "The purchase order has no recorded currency and must be reconciled."
+                    : $"Invoice currency {invoice.CurrencyCode} differs from purchase order currency {purchaseOrder.CurrencyCode}." });
         foreach (var line in invoiceLines)
         {
             var poLine = lockedLines.Single(x => x.Id == line.PurchaseOrderLineId);
-            if (line.UnitCode != poLine.UnitCode || line.UnitPrice != poLine.UnitPrice)
-                hasExceptions = true;
+            if (line.UnitCode != poLine.UnitCode)
+                exceptions.Add(new { code = "UNIT_MISMATCH", lineNumber = (int?)line.LineNumber,
+                    message = $"Invoice line {line.LineNumber} unit {line.UnitCode} differs from PO unit {poLine.UnitCode}." });
+            if (line.UnitPrice != poLine.UnitPrice)
+                exceptions.Add(new { code = "UNIT_PRICE_MISMATCH", lineNumber = (int?)line.LineNumber,
+                    message = $"Invoice line {line.LineNumber} unit price differs from the purchase order." });
             var received = await db.GoodsReceiptLines.Where(x => x.PurchaseOrderLineId == poLine.Id &&
                 x.OrganizationId == organizationId && x.BranchId == branch)
                 .SumAsync(x => (decimal?)x.ReceivedQuantity, ct) ?? 0m;
@@ -691,12 +700,16 @@ public static class ProcurementEndpoints
                 db.SupplierInvoices.Any(inv => inv.Id == x.InvoiceId &&
                     inv.StatusCode != AccountsPayableStatuses.Cancelled))
                 .SumAsync(x => (decimal?)x.Quantity, ct) ?? 0m;
-            if (line.Quantity + alreadyInvoiced > received) hasExceptions = true;
+            if (line.Quantity + alreadyInvoiced > received)
+                exceptions.Add(new { code = "RECEIPT_QUANTITY_EXCEEDED", lineNumber = (int?)line.LineNumber,
+                    message = $"Invoice line {line.LineNumber} exceeds accepted receipt quantity ({received})." });
         }
         var subtotal = invoiceLines.Sum(x => x.LineSubtotal);
         var tax = invoiceLines.Sum(x => x.TaxAmount);
         if (decimal.Round(subtotal, 2) != invoice.Subtotal || decimal.Round(tax, 2) != invoice.TaxTotal)
-            hasExceptions = true;
+            exceptions.Add(new { code = "INVOICE_TOTAL_MISMATCH", lineNumber = (int?)null,
+                message = "Invoice header totals do not equal the sum of captured lines." });
+        var hasExceptions = exceptions.Count > 0;
         try { invoice.MarkMatched(actor.Value, hasExceptions); }
         catch (InvalidOperationException ex)
         {
@@ -713,7 +726,7 @@ public static class ProcurementEndpoints
             return Results.Conflict(new { code = "SUPPLIER_INVOICE_CONCURRENT_UPDATE" });
         }
         return Results.Ok(new { invoice = await MapSupplierInvoiceAsync(invoice, db, ct),
-            hasExceptions, message = hasExceptions ? "Invoice requires exception review; approval is blocked." : "Three-way match passed." });
+            hasExceptions, exceptions, message = hasExceptions ? "Invoice requires exception review; approval is blocked." : "Three-way match passed." });
     }
 
 

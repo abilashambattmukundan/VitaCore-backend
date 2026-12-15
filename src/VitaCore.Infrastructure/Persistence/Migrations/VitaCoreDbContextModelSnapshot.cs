@@ -116,6 +116,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("BranchId");
                     b.HasIndex("JournalEntryId");
                     b.HasIndex("LedgerAccountId");
+                    b.HasIndex("OrganizationId");
                     b.HasIndex("JournalEntryId", "LineNumber").IsUnique();
                     b.ToTable("journal_lines", "vitacore", t => { t.HasCheckConstraint("CK_journal_lines_amount", "\"DebitAmount\" >= 0 AND \"CreditAmount\" >= 0 AND ((\"DebitAmount\" > 0 AND \"CreditAmount\" = 0) OR (\"CreditAmount\" > 0 AND \"DebitAmount\" = 0))"); t.HasCheckConstraint("CK_journal_lines_number", "\"LineNumber\" > 0"); });
                 });

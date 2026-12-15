@@ -344,7 +344,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
                     b.HasIndex("VendorId");
                     b.HasIndex("PurchaseOrderId");
-                    b.HasIndex("JournalEntryId").IsUnique().HasFilter("\\\"JournalEntryId\\\" IS NOT NULL");
+                    b.HasIndex("JournalEntryId").IsUnique().HasFilter("\"JournalEntryId\" IS NOT NULL");
                     b.HasIndex("BranchId");
                     b.HasIndex("CreatedByIdentityId");
                     b.HasIndex("MatchedByIdentityId");

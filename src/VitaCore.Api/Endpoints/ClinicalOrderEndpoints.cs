@@ -64,7 +64,8 @@ public static class ClinicalOrderEndpoints
         group.MapPost("/{orderId:guid}/complete", CompleteAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentExecute);
         group.MapPost("/{orderId:guid}/reject", RejectAsync).RequireAuthorization(AuthorizationPolicies.OrderDepartmentAccept);
         group.MapPost("/{orderId:guid}/cancel", CancelAsync).RequireAuthorization(AuthorizationPolicies.OrderCancel);
-        group.MapPost("/{orderId:guid}/replace", ReplaceAsync).RequireAuthorization(AuthorizationPolicies.OrderReplace);
+        group.MapPost("/{orderId:guid}/replace", ReplaceAsync).RequireAuthorization(
+            AuthorizationPolicies.OrderReplace, AuthorizationPolicies.OrderCancel, AuthorizationPolicies.OrderCreate);
         group.MapPost("/{orderId:guid}/medication-safety-assessments", MedicationSafetyAssessmentAsync)
             .RequireAuthorization(AuthorizationPolicies.MedicationSafetyReview);
         group.MapPost("/{orderId:guid}/authorize-medication", AuthorizeMedicationAsync)

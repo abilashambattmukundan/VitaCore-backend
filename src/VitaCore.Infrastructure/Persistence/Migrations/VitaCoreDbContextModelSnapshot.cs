@@ -2755,7 +2755,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("ExternalIdentityId");
                     b.HasIndex("OrganizationId", "BranchId", "EmployeeNumber").IsUnique();
                     b.HasIndex("OrganizationId", "BranchId", "ExternalIdentityId").IsUnique();
-                    b.ToTable("staff_profiles", "vitacore", t => t.HasCheckConstraint("CK_staff_profiles_status", "\"StatusCode\" IN ('ACTIVE','ON_LEAVE','INACTIVE')"));
+                    b.ToTable("staff_profiles", "vitacore", t => { t.HasCheckConstraint("CK_staff_profiles_status", "\"StatusCode\" IN ('ACTIVE','ON_LEAVE','INACTIVE')"); t.HasCheckConstraint("CK_staff_profiles_employment_type", "\"EmploymentType\" IN ('FULL_TIME','PART_TIME','CONTRACT','TEMPORARY')"); });
                 });
 
             modelBuilder.Entity("VitaCore.Domain.Workforce.ShiftTemplate", b =>
@@ -2774,7 +2774,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
                     b.HasIndex("BranchId");
                     b.HasIndex("OrganizationId", "BranchId", "ShiftCode").IsUnique();
-                    b.ToTable("shift_templates", "vitacore");
+                    b.ToTable("shift_templates", "vitacore", t => t.HasCheckConstraint("CK_shift_templates_time", "\"StartsAt\" <> \"EndsAt\""));
                 });
 
             modelBuilder.Entity("VitaCore.Domain.Workforce.ShiftAssignment", b =>

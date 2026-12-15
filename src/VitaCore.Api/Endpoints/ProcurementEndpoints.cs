@@ -796,9 +796,27 @@ public static class ProcurementEndpoints
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = ["A tax ledger account is required when a line has a tax amount."] });
         }
         var accounts = await db.LedgerAccounts.Where(x => accountIds.Contains(x.Id) &&
-            x.OrganizationId == organizationId && x.BranchId == branch && x.IsActive).Select(x => x.Id).ToListAsync(ct);
+            x.OrganizationId == organizationId && x.BranchId == branch && x.IsActive).ToListAsync(ct);
         if (accounts.Count != accountIds.Length)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["accounts"] = ["Every selected account must be active in the current branch."] });
+        var payableAccount = accounts.Single(x => x.Id == request.PayableLedgerAccountId);
+        if (payableAccount.AccountTypeCode != AccountingStatuses.Liability ||
+            payableAccount.NormalBalanceCode != AccountingStatuses.Credit)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["payableLedgerAccountId"] = ["The accounts payable account must be an active liability with credit normal balance."] });
+        foreach (var mapping in request.Lines)
+        {
+            var debitAccount = accounts.Single(x => x.Id == mapping.DebitLedgerAccountId);
+            if (debitAccount.AccountTypeCode is not (AccountingStatuses.Asset or AccountingStatuses.Expense) ||
+                debitAccount.NormalBalanceCode != AccountingStatuses.Debit)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = ["Expense/inventory debit accounts must be active asset or expense accounts with debit normal balance."] });
+            if (mapping.TaxLedgerAccountId.HasValue)
+            {
+                var taxAccount = accounts.Single(x => x.Id == mapping.TaxLedgerAccountId.Value);
+                if (taxAccount.AccountTypeCode is not (AccountingStatuses.Asset or AccountingStatuses.Expense) ||
+                    taxAccount.NormalBalanceCode != AccountingStatuses.Debit)
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["lines"] = ["Tax debit accounts must be active asset or expense accounts with debit normal balance."] });
+            }
+        }
         var existingKey = await db.JournalEntries.AsNoTracking().AnyAsync(x => x.OrganizationId == organizationId &&
             x.BranchId == branch && x.CreatedByIdentityId == actor.Value && x.IdempotencyKey == key, ct);
         if (existingKey) return Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED" });

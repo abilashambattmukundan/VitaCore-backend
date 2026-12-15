@@ -66,6 +66,15 @@ public static class PlatformBootstrapEndpoints
         ("JOURNAL.POST","Post balanced journals to an open fiscal period."),
         ("JOURNAL.REVERSE","Create an auditable reversing journal for a posted entry."),
         ("TRIAL_BALANCE.READ","Read the branch trial balance for a fiscal period."),
+        ("PROCUREMENT.READ","Read vendor, requisition, purchase order and goods receipt records."),
+        ("PROCUREMENT.MANAGE","Create branch vendor records."),
+        ("VENDOR.REVIEW","Approve or block vendors after due diligence."),
+        ("REQUISITION.CREATE","Create department purchase requisitions."),
+        ("REQUISITION.SUBMIT","Submit draft purchase requisitions for review."),
+        ("REQUISITION.REVIEW","Approve or reject submitted requisitions."),
+        ("PURCHASE_ORDER.CREATE","Create purchase orders from approved requisitions."),
+        ("PURCHASE_ORDER.ISSUE","Issue draft purchase orders to active vendors."),
+        ("GOODS_RECEIPT.RECORD","Record partial or complete goods receipts against issued purchase orders."),
         
     ];
     public static IEndpointRouteBuilder MapPlatformBootstrapEndpoints(this IEndpointRouteBuilder endpoints)

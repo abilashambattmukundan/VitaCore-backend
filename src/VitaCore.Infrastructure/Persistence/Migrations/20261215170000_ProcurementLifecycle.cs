@@ -65,6 +65,7 @@ public sealed class ProcurementLifecycle : Migration
         CREATE UNIQUE INDEX "IX_purchase_requisition_lines_RequisitionId_LineNumber" ON "vitacore"."purchase_requisition_lines" ("RequisitionId","LineNumber");
         CREATE INDEX "IX_purchase_requisition_lines_BranchId" ON "vitacore"."purchase_requisition_lines" ("BranchId");
         CREATE INDEX "IX_purchase_requisition_lines_RequisitionId" ON "vitacore"."purchase_requisition_lines" ("RequisitionId");
+        CREATE INDEX "IX_purchase_requisition_lines_OrganizationId" ON "vitacore"."purchase_requisition_lines" ("OrganizationId");
 
         CREATE TABLE "vitacore"."purchase_orders" (
           "Id" uuid PRIMARY KEY, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,
@@ -105,6 +106,7 @@ public sealed class ProcurementLifecycle : Migration
         CREATE UNIQUE INDEX "IX_purchase_order_lines_RequisitionLineId" ON "vitacore"."purchase_order_lines" ("RequisitionLineId");
         CREATE INDEX "IX_purchase_order_lines_BranchId" ON "vitacore"."purchase_order_lines" ("BranchId");
         CREATE INDEX "IX_purchase_order_lines_PurchaseOrderId" ON "vitacore"."purchase_order_lines" ("PurchaseOrderId");
+        CREATE INDEX "IX_purchase_order_lines_OrganizationId" ON "vitacore"."purchase_order_lines" ("OrganizationId");
 
         CREATE TABLE "vitacore"."goods_receipts" (
           "Id" uuid PRIMARY KEY, "CreatedAtUtc" timestamptz NOT NULL, "UpdatedAtUtc" timestamptz NULL,
@@ -135,6 +137,7 @@ public sealed class ProcurementLifecycle : Migration
         CREATE UNIQUE INDEX "IX_goods_receipt_lines_GoodsReceiptId_PurchaseOrderLineId" ON "vitacore"."goods_receipt_lines" ("GoodsReceiptId","PurchaseOrderLineId");
         CREATE INDEX "IX_goods_receipt_lines_BranchId" ON "vitacore"."goods_receipt_lines" ("BranchId");
         CREATE INDEX "IX_goods_receipt_lines_PurchaseOrderLineId" ON "vitacore"."goods_receipt_lines" ("PurchaseOrderLineId");
+        CREATE INDEX "IX_goods_receipt_lines_OrganizationId" ON "vitacore"."goods_receipt_lines" ("OrganizationId");
         """);
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""

@@ -512,10 +512,22 @@ public static class ProcurementEndpoints
             x.OrganizationId == organizationId && x.BranchId == branch &&
             x.CreatedByIdentityId == actor.Value && x.IdempotencyKey == key, ct);
         if (replay is not null)
-            return replay.PurchaseOrderId == request.PurchaseOrderId &&
-                replay.InvoiceNumber == request.InvoiceNumber.Trim().ToUpperInvariant()
-                ? Results.Ok(await MapSupplierInvoiceAsync(replay, db, ct))
-                : Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED" });
+        {
+            var priorLines = await db.SupplierInvoiceLines.AsNoTracking().Where(x => x.InvoiceId == replay.Id)
+                .OrderBy(x => x.LineNumber).ToListAsync(ct);
+            var same = replay.PurchaseOrderId == request.PurchaseOrderId &&
+                replay.InvoiceNumber == request.InvoiceNumber.Trim().ToUpperInvariant() &&
+                replay.InvoiceDate == request.InvoiceDate && replay.DueDate == request.DueDate &&
+                replay.CurrencyCode == request.CurrencyCode.Trim().ToUpperInvariant() &&
+                priorLines.Count == request.Lines.Count && priorLines.Zip(request.Lines).All(pair =>
+                    pair.First.PurchaseOrderLineId == pair.Second.PurchaseOrderLineId &&
+                    pair.First.Description == pair.Second.Description.Trim() &&
+                    pair.First.Quantity == pair.Second.Quantity &&
+                    pair.First.UnitCode == pair.Second.UnitCode.Trim().ToUpperInvariant() &&
+                    pair.First.UnitPrice == pair.Second.UnitPrice && pair.First.TaxAmount == pair.Second.TaxAmount);
+            return same ? Results.Ok(await MapSupplierInvoiceAsync(replay, db, ct)) :
+                Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED" });
+        }
         var order = await db.PurchaseOrders.AsNoTracking().SingleOrDefaultAsync(x =>
             x.Id == request.PurchaseOrderId && x.OrganizationId == organizationId &&
             x.BranchId == branch && (x.StatusCode == ProcurementStatuses.Issued || x.StatusCode == ProcurementStatuses.PartiallyReceived || x.StatusCode == ProcurementStatuses.Received), ct);
@@ -584,9 +596,8 @@ public static class ProcurementEndpoints
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var poLineIds = invoiceLines.Select(x => x.PurchaseOrderLineId).Distinct().ToArray();
         var lockedLines = await db.PurchaseOrderLines.FromSqlInterpolated(
-            $"SELECT * FROM vitacore.purchase_order_lines WHERE \"Id\" = ANY ({poLineIds}) ORDER BY \"Id\" FOR UPDATE")
-            .Where(x => x.OrganizationId == organizationId && x.BranchId == branch &&
-                x.PurchaseOrderId == invoice.PurchaseOrderId).ToListAsync(ct);
+            $"SELECT * FROM vitacore.purchase_order_lines WHERE \"Id\" = ANY ({poLineIds}) AND \"OrganizationId\" = {organizationId} AND \"BranchId\" = {branch} AND \"PurchaseOrderId\" = {invoice.PurchaseOrderId} ORDER BY \"Id\" FOR UPDATE")
+            .ToListAsync(ct);
         if (lockedLines.Count != poLineIds.Length)
         {
             await transaction.RollbackAsync(ct);

@@ -102,11 +102,14 @@ public static class AccountingEndpoints
     private static async Task<IResult> ListAccountsAsync(Guid organizationId, HttpContext http,
         VitaCoreDbContext db, CancellationToken ct)
     {
-        if (!TryBranch(http, out var branch) || await ResolveActorAsync(http, db, organizationId, branch, ct) is null)
-            return Results.Forbid();
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await ResolveActorAsync(http, db, organizationId, branch, ct);
+        if (!actor.HasValue) return Results.Forbid();
         var rows = await db.LedgerAccounts.AsNoTracking().Where(x =>
             x.OrganizationId == organizationId && x.BranchId == branch)
             .OrderBy(x => x.Code).Take(500).ToListAsync(ct);
+        await AddAuditAsync(http, db, organizationId, actor.Value, "LEDGER_ACCOUNTS_ACCESSED", "LedgerAccountList", Guid.Empty);
+        await db.SaveChangesAsync(ct);
         return Results.Ok(rows.Select(Map));
     }
 
@@ -130,11 +133,14 @@ public static class AccountingEndpoints
     private static async Task<IResult> ListPeriodsAsync(Guid organizationId, HttpContext http,
         VitaCoreDbContext db, CancellationToken ct)
     {
-        if (!TryBranch(http, out var branch) || await ResolveActorAsync(http, db, organizationId, branch, ct) is null)
-            return Results.Forbid();
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await ResolveActorAsync(http, db, organizationId, branch, ct);
+        if (!actor.HasValue) return Results.Forbid();
         var rows = await db.FiscalPeriods.AsNoTracking().Where(x =>
             x.OrganizationId == organizationId && x.BranchId == branch)
             .OrderBy(x => x.StartsOn).Take(200).ToListAsync(ct);
+        await AddAuditAsync(http, db, organizationId, actor.Value, "FISCAL_PERIODS_ACCESSED", "FiscalPeriodList", Guid.Empty);
+        await db.SaveChangesAsync(ct);
         return Results.Ok(rows.Select(Map));
     }
 
@@ -184,12 +190,15 @@ public static class AccountingEndpoints
     private static async Task<IResult> ListJournalsAsync(Guid organizationId, Guid? fiscalPeriodId,
         string? status, HttpContext http, VitaCoreDbContext db, CancellationToken ct)
     {
-        if (!TryBranch(http, out var branch) || await ResolveActorAsync(http, db, organizationId, branch, ct) is null)
-            return Results.Forbid();
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
+        var actor = await ResolveActorAsync(http, db, organizationId, branch, ct);
+        if (!actor.HasValue) return Results.Forbid();
         var query = db.JournalEntries.AsNoTracking().Where(x => x.OrganizationId == organizationId && x.BranchId == branch);
         if (fiscalPeriodId.HasValue) query = query.Where(x => x.FiscalPeriodId == fiscalPeriodId.Value);
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.StatusCode == status.ToUpperInvariant());
         var rows = await query.OrderByDescending(x => x.JournalDate).ThenBy(x => x.JournalNumber).Take(500).ToListAsync(ct);
+        await AddAuditAsync(http, db, organizationId, actor.Value, "JOURNALS_ACCESSED", "JournalList", Guid.Empty);
+        await db.SaveChangesAsync(ct);
         return Results.Ok(rows.Select(x => new
         {
             x.Id, x.FiscalPeriodId, x.JournalNumber, x.JournalDate, x.Description,
@@ -203,9 +212,14 @@ public static class AccountingEndpoints
     {
         if (!TryBranch(http, out var branch) || await ResolveActorAsync(http, db, organizationId, branch, ct) is null)
             return Results.Forbid();
+        var actor = await ResolveActorAsync(http, db, organizationId, branch, ct);
+        if (!actor.HasValue) return Results.Forbid();
         var entry = await db.JournalEntries.AsNoTracking().SingleOrDefaultAsync(x => x.Id == journalId &&
             x.OrganizationId == organizationId && x.BranchId == branch, ct);
-        return entry is null ? Results.NotFound() : Results.Ok(await MapJournalAsync(entry, db, ct));
+        if (entry is null) return Results.NotFound();
+        await AddAuditAsync(http, db, organizationId, actor.Value, "JOURNAL_ACCESSED", "JournalEntry", entry.Id);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(await MapJournalAsync(entry, db, ct));
     }
 
     private static async Task<IResult> CreateJournalAsync(Guid organizationId, CreateJournalRequest request,

@@ -960,6 +960,103 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(replacementId.ToString(), finalOrder.GetProperty("order").GetProperty("resultReference").GetString());
     }
 
+    [Fact]
+    public async Task Workforce_profiles_shifts_attendance_and_leave_are_branch_scoped_and_audited()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        Guid actorId;
+        Guid reviewerId;
+        const string reviewerSubject = "integration-workforce-reviewer";
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+            actorId = (await db.ExternalIdentities.SingleAsync()).Id;
+            var adminMembership = await db.OrganizationMemberships.SingleAsync(x => x.OrganizationId == organizationId);
+            var reviewer = new ExternalIdentity("integration-issuer-tenant", reviewerSubject,
+                "Workforce Reviewer", null);
+            reviewerId = reviewer.Id;
+            db.ExternalIdentities.Add(reviewer);
+            var reviewerMembership = new OrganizationMembership(reviewer.Id, organizationId, adminMembership.RoleId);
+            db.OrganizationMemberships.Add(reviewerMembership);
+            db.BranchMemberships.Add(new BranchMembership(reviewerMembership.Id, branchId));
+            await db.SaveChangesAsync();
+        }
+
+        using var createStaff = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/workforce/staff", organizationId, branchId,
+            new { externalIdentityId = actorId, employeeNumber = "EMP-WF-001", displayName = "Workforce Test",
+                jobTitle = "Registered Nurse", employmentType = "FULL_TIME", joinedOn = new DateOnly(2024, 1, 1) });
+        var staffResponse = await _client.SendAsync(createStaff);
+        Assert.True(staffResponse.StatusCode == HttpStatusCode.Created, await staffResponse.Content.ReadAsStringAsync());
+        var staff = await staffResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var staffId = staff.GetProperty("id").GetGuid();
+
+        using var createShift = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/workforce/shifts", organizationId, branchId,
+            new { shiftCode = "DAY", displayName = "Day shift", startsAt = "08:00", endsAt = "16:00", departmentCode = (string?)null });
+        var shiftResponse = await _client.SendAsync(createShift);
+        Assert.True(shiftResponse.StatusCode == HttpStatusCode.Created, await shiftResponse.Content.ReadAsStringAsync());
+        var shift = await shiftResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var shiftId = shift.GetProperty("id").GetGuid();
+
+        using var assignShift = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/workforce/assignments", organizationId, branchId,
+            new { staffProfileId = staffId, shiftTemplateId = shiftId, shiftDate = new DateOnly(2026, 12, 15) });
+        var assignmentResponse = await _client.SendAsync(assignShift);
+        Assert.Equal(HttpStatusCode.Created, assignmentResponse.StatusCode);
+        var assignment = await assignmentResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var assignmentId = assignment.GetProperty("id").GetGuid();
+
+        var checkInPath = $"/api/v1/organizations/{organizationId}/workforce/attendance/check-in";
+        using var checkIn = CreatePatientRequest(HttpMethod.Post, checkInPath, organizationId, branchId,
+            new { shiftAssignmentId = assignmentId, attendanceDate = new DateOnly(2026, 12, 15) });
+        checkIn.Headers.Add("Idempotency-Key", "workforce-attendance-checkin-001");
+        var checkInResponse = await _client.SendAsync(checkIn);
+        Assert.True(checkInResponse.StatusCode == HttpStatusCode.Created, await checkInResponse.Content.ReadAsStringAsync());
+        var attendance = await checkInResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var attendanceId = attendance.GetProperty("id").GetGuid();
+        Assert.Equal("MANUAL", attendance.GetProperty("sourceCode").GetString());
+
+        using var replay = CreatePatientRequest(HttpMethod.Post, checkInPath, organizationId, branchId,
+            new { shiftAssignmentId = assignmentId, attendanceDate = new DateOnly(2026, 12, 15) });
+        replay.Headers.Add("Idempotency-Key", "workforce-attendance-checkin-001");
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(replay)).StatusCode);
+
+        using var checkOut = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/workforce/attendance/{attendanceId}/check-out",
+            organizationId, branchId);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(checkOut)).StatusCode);
+
+        using var createLeave = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/workforce/leave-requests", organizationId, branchId,
+            new { staffProfileId = staffId, leaveTypeCode = "ANNUAL",
+                startsOn = new DateOnly(2026, 12, 20), endsOn = new DateOnly(2026, 12, 21),
+                reason = "Planned family leave." });
+        var leaveResponse = await _client.SendAsync(createLeave);
+        Assert.Equal(HttpStatusCode.Created, leaveResponse.StatusCode);
+        var leave = await leaveResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var leaveId = leave.GetProperty("id").GetGuid();
+
+        using var selfReview = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/workforce/leave-requests/{leaveId}/review",
+            organizationId, branchId, new { approve = true, reason = "Self review." });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(selfReview)).StatusCode);
+
+        using var review = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/workforce/leave-requests/{leaveId}/review",
+            organizationId, branchId, new { approve = true, reason = "Approved after roster coverage review." });
+        review.Headers.Add("X-Test-Subject", reviewerSubject);
+        var reviewResponse = await _client.SendAsync(review);
+        Assert.True(reviewResponse.StatusCode == HttpStatusCode.OK, await reviewResponse.Content.ReadAsStringAsync());
+        var reviewed = await reviewResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("APPROVED", reviewed.GetProperty("statusCode").GetString());
+        Assert.Equal(reviewerId, reviewed.GetProperty("reviewedByIdentityId").GetGuid());
+    }
+
     private static HttpRequestMessage CreatePatientRequest(
         HttpMethod method, string path, Guid organizationId, Guid branchId, object? body = null)
     {

@@ -230,6 +230,8 @@ public sealed class WorkforceLeaveRequest : Entity
         BranchId = branchId;
         StaffProfileId = staffProfileId;
         LeaveTypeCode = Required(leaveTypeCode, 32, nameof(leaveTypeCode)).ToUpperInvariant();
+        if (LeaveTypeCode is not ("ANNUAL" or "SICK" or "PERSONAL" or "MATERNITY_PATERNITY" or "COMPENSATORY"))
+            throw new ArgumentException("Unsupported leave type.", nameof(leaveTypeCode));
         StartsOn = startsOn;
         EndsOn = endsOn;
         Reason = Required(reason, 1000, nameof(reason));

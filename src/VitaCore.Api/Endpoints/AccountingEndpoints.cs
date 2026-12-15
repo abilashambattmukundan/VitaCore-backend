@@ -210,8 +210,7 @@ public static class AccountingEndpoints
     private static async Task<IResult> GetJournalAsync(Guid organizationId, Guid journalId,
         HttpContext http, VitaCoreDbContext db, CancellationToken ct)
     {
-        if (!TryBranch(http, out var branch) || await ResolveActorAsync(http, db, organizationId, branch, ct) is null)
-            return Results.Forbid();
+        if (!TryBranch(http, out var branch)) return Results.Forbid();
         var actor = await ResolveActorAsync(http, db, organizationId, branch, ct);
         if (!actor.HasValue) return Results.Forbid();
         var entry = await db.JournalEntries.AsNoTracking().SingleOrDefaultAsync(x => x.Id == journalId &&
@@ -327,8 +326,8 @@ public static class AccountingEndpoints
         var source = await db.JournalEntries.SingleOrDefaultAsync(x => x.Id == journalId &&
             x.OrganizationId == organizationId && x.BranchId == branch, ct);
         if (source is null) return Results.NotFound();
-        var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(key) || key.Trim().Length > 120)
+        var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault()?.Trim();
+        if (string.IsNullOrWhiteSpace(key) || key.Length > 120)
             return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED" });
         if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 1000)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["A reversal reason up to 1000 characters is required."] });

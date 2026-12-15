@@ -1280,6 +1280,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             var reviewerMembership = new OrganizationMembership(reviewer.Id, organizationId, adminMembership.RoleId);
             db.OrganizationMemberships.Add(reviewerMembership);
             db.BranchMemberships.Add(new BranchMembership(reviewerMembership.Id, branchId));
+            db.AccountingBaseCurrencies.Add(new VitaCore.Domain.Accounting.AccountingBaseCurrency(organizationId, "INR", actorId));
             await db.SaveChangesAsync();
         }
 

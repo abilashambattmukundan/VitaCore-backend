@@ -517,7 +517,7 @@ public static class ProcurementEndpoints
                 : Results.Conflict(new { code = "IDEMPOTENCY_KEY_REUSED" });
         var order = await db.PurchaseOrders.AsNoTracking().SingleOrDefaultAsync(x =>
             x.Id == request.PurchaseOrderId && x.OrganizationId == organizationId &&
-            x.BranchId == branch && x.StatusCode is ProcurementStatuses.Issued or ProcurementStatuses.PartiallyReceived or ProcurementStatuses.Received, ct);
+            x.BranchId == branch && (x.StatusCode == ProcurementStatuses.Issued || x.StatusCode == ProcurementStatuses.PartiallyReceived || x.StatusCode == ProcurementStatuses.Received), ct);
         if (order is null) return Results.Conflict(new { code = "PURCHASE_ORDER_NOT_INVOICABLE" });
         var vendor = await db.ProcurementVendors.AsNoTracking().SingleOrDefaultAsync(x =>
             x.Id == order.VendorId && x.OrganizationId == organizationId && x.BranchId == branch &&

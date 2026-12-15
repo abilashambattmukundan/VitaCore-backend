@@ -15,12 +15,13 @@ public sealed class ProcurementLifecycle : Migration
           "LegalName" varchar(200) NOT NULL, "CategoryCode" varchar(40) NOT NULL,
           "ContactName" varchar(120) NULL, "Email" varchar(254) NULL, "Phone" varchar(32) NULL,
           "StatusCode" varchar(24) NOT NULL, "CreatedByIdentityId" uuid NOT NULL,
-          "ReviewedByIdentityId" uuid NULL, "ReviewReason" varchar(1000) NULL, "ReviewedAtUtc" timestamptz NULL,
+          "ReviewedByIdentityId" uuid NULL, "ReviewReason" varchar(1000) NULL, "ReviewedAtUtc" timestamptz NULL, "Version" integer NOT NULL,
           CONSTRAINT "FK_procurement_vendors_org" FOREIGN KEY ("OrganizationId") REFERENCES "vitacore"."organizations" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_procurement_vendors_branch" FOREIGN KEY ("BranchId") REFERENCES "vitacore"."branches" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_procurement_vendors_created_by" FOREIGN KEY ("CreatedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
           CONSTRAINT "FK_procurement_vendors_reviewed_by" FOREIGN KEY ("ReviewedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT,
-          CONSTRAINT "CK_procurement_vendors_status" CHECK ("StatusCode" IN ('UNDER_REVIEW','ACTIVE','BLOCKED'))
+          CONSTRAINT "CK_procurement_vendors_status" CHECK ("StatusCode" IN ('UNDER_REVIEW','ACTIVE','BLOCKED')),
+          CONSTRAINT "CK_procurement_vendors_version" CHECK ("Version" > 0)
         );
         CREATE UNIQUE INDEX "IX_procurement_vendors_OrganizationId_BranchId_VendorCode" ON "vitacore"."procurement_vendors" ("OrganizationId","BranchId","VendorCode");
         CREATE INDEX "IX_procurement_vendors_BranchId" ON "vitacore"."procurement_vendors" ("BranchId");

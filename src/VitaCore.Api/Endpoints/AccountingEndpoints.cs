@@ -320,6 +320,8 @@ public static class AccountingEndpoints
         var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(key) || key.Trim().Length > 120)
             return Results.BadRequest(new { code = "IDEMPOTENCY_KEY_REQUIRED" });
+        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 1000)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["A reversal reason up to 1000 characters is required."] });
         var sourceLines = await db.JournalLines.AsNoTracking().Where(x => x.JournalEntryId == source.Id)
             .OrderBy(x => x.LineNumber).ToListAsync(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -351,15 +353,15 @@ public static class AccountingEndpoints
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
-        catch (DbUpdateException)
-        {
-            await transaction.RollbackAsync(ct);
-            return Results.Conflict(new { code = "JOURNAL_REVERSAL_CONFLICT" });
-        }
         catch (DbUpdateConcurrencyException)
         {
             await transaction.RollbackAsync(ct);
             return Results.Conflict(new { code = "JOURNAL_CONCURRENT_UPDATE" });
+        }
+        catch (DbUpdateException)
+        {
+            await transaction.RollbackAsync(ct);
+            return Results.Conflict(new { code = "JOURNAL_REVERSAL_CONFLICT" });
         }
         return Results.Created($"/api/v1/organizations/{organizationId}/accounting/journals/{reversal.Id}",
             await MapJournalAsync(reversal, db, ct));

@@ -315,7 +315,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("VitaCore.Domain.Procurement.SupplierInvoice", b =>
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
-                    b.Property<Guid>("ApprovedByIdentityId").HasColumnType("uuid");
+                    b.Property<Guid?>("ApprovedByIdentityId").HasColumnType("uuid");
                     b.Property<DateTimeOffset?>("ApprovedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<string>("ApprovalReason").HasMaxLength(1000).HasColumnType("character varying(1000)");
                     b.Property<Guid>("BranchId").HasColumnType("uuid");

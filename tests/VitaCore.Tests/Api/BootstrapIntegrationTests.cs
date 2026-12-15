@@ -89,6 +89,12 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(1, await db.Organizations.CountAsync());
         Assert.Equal(1, await db.PlatformOperators.CountAsync());
         Assert.Equal(1, await db.OrganizationMemberships.CountAsync());
+        var permissionCodes = await db.Permissions.Select(x => x.Code).ToListAsync();
+        Assert.Contains("SUPPLIER_INVOICE.READ", permissionCodes);
+        Assert.Contains("SUPPLIER_INVOICE.CAPTURE", permissionCodes);
+        Assert.Contains("SUPPLIER_INVOICE.MATCH", permissionCodes);
+        Assert.Contains("SUPPLIER_INVOICE.APPROVE", permissionCodes);
+        Assert.Contains("SUPPLIER_INVOICE.JOURNAL_HANDOFF", permissionCodes);
     }
 
     [Fact]

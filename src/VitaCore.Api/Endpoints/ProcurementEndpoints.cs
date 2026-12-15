@@ -623,7 +623,12 @@ public static class ProcurementEndpoints
         var tax = invoiceLines.Sum(x => x.TaxAmount);
         if (decimal.Round(subtotal, 2) != invoice.Subtotal || decimal.Round(tax, 2) != invoice.TaxTotal)
             hasExceptions = true;
-        invoice.MarkMatched(actor.Value, hasExceptions);
+        try { invoice.MarkMatched(actor.Value, hasExceptions); }
+        catch (InvalidOperationException ex)
+        {
+            await transaction.RollbackAsync(ct);
+            return Results.Conflict(new { code = "INVOICE_MATCH_REQUIRES_INDEPENDENT_REVIEWER", message = ex.Message });
+        }
         await AddAuditAsync(http, db, organizationId, actor.Value,
             hasExceptions ? "SUPPLIER_INVOICE_MATCH_EXCEPTION" : "SUPPLIER_INVOICE_MATCHED",
             "SupplierInvoice", invoice.Id);

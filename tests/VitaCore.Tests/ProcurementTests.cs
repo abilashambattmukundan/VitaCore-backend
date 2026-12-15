@@ -71,7 +71,7 @@ public sealed class ProcurementTests
         var matcher = Guid.NewGuid();
         var approver = Guid.NewGuid();
         var invoice = new SupplierInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            "INV-2026-001", new DateOnly(2026, 12, 15), new DateOnly(2027, 1, 14),
+            Guid.NewGuid(), "INV-2026-001", new DateOnly(2026, 12, 15), new DateOnly(2027, 1, 14),
             "INR", creator, "invoice-key");
         invoice.SetTotals(100m, 18m);
         Assert.Throws<InvalidOperationException>(() => invoice.Approve(approver, "Premature approval."));

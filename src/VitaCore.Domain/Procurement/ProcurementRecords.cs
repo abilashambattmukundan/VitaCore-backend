@@ -197,6 +197,8 @@ public sealed class PurchaseOrder : Entity
     {
         if (StatusCode != ProcurementStatuses.Draft) throw new InvalidOperationException("Only draft purchase orders can be issued.");
         if (actorId == Guid.Empty) throw new ArgumentException("Issuing actor is required.");
+        if (actorId == CreatedByIdentityId)
+            throw new InvalidOperationException("Purchase order issue requires a separate authorized identity.");
         IssuedByIdentityId = actorId; IssuedAtUtc = now ?? DateTimeOffset.UtcNow;
         StatusCode = ProcurementStatuses.Issued; Version++; MarkUpdated(IssuedAtUtc);
     }

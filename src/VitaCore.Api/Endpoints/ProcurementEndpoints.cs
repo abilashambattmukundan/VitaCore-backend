@@ -485,7 +485,7 @@ public static class ProcurementEndpoints
             invoice.StatusCode, invoice.Subtotal, invoice.TaxTotal, invoice.InvoiceTotal,
             invoice.CreatedByIdentityId, invoice.MatchedByIdentityId, invoice.MatchedAtUtc,
             invoice.ApprovedByIdentityId, invoice.ApprovedAtUtc, invoice.ApprovalReason,
-            invoice.Version, Lines = lineDtos };
+            invoice.Version, invoice.JournalEntryId, Lines = lineDtos };
     }
 
     private static async Task<IResult> ListSupplierInvoicesAsync(Guid organizationId, HttpContext http,

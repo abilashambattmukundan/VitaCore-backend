@@ -321,14 +321,14 @@ public sealed class SupplierInvoice : Entity
 {
     private SupplierInvoice() { }
 
-    public SupplierInvoice(Guid organizationId, Guid branchId, Guid vendorId, string invoiceNumber,
+    public SupplierInvoice(Guid organizationId, Guid branchId, Guid vendorId, Guid purchaseOrderId, string invoiceNumber,
         DateOnly invoiceDate, DateOnly dueDate, string currencyCode, Guid createdByIdentityId,
         string idempotencyKey)
     {
-        if (organizationId == Guid.Empty || branchId == Guid.Empty || vendorId == Guid.Empty ||
+        if (organizationId == Guid.Empty || branchId == Guid.Empty || vendorId == Guid.Empty || purchaseOrderId == Guid.Empty ||
             createdByIdentityId == Guid.Empty) throw new ArgumentException("Organization, branch, vendor and actor are required.");
         if (dueDate < invoiceDate) throw new ArgumentException("Due date cannot precede invoice date.");
-        OrganizationId = organizationId; BranchId = branchId; VendorId = vendorId;
+        OrganizationId = organizationId; BranchId = branchId; VendorId = vendorId; PurchaseOrderId = purchaseOrderId;
         InvoiceNumber = Required(invoiceNumber, 64, nameof(invoiceNumber)).ToUpperInvariant();
         InvoiceDate = invoiceDate; DueDate = dueDate;
         CurrencyCode = Required(currencyCode, 3, nameof(currencyCode)).ToUpperInvariant();
@@ -343,6 +343,7 @@ public sealed class SupplierInvoice : Entity
     public Guid OrganizationId { get; private set; }
     public Guid BranchId { get; private set; }
     public Guid VendorId { get; private set; }
+    public Guid PurchaseOrderId { get; private set; }
     public string InvoiceNumber { get; private set; } = string.Empty;
     public DateOnly InvoiceDate { get; private set; }
     public DateOnly DueDate { get; private set; }

@@ -40,7 +40,7 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("BranchId");
                     b.HasIndex("CreatedByIdentityId");
                     b.HasIndex("OrganizationId", "BranchId", "Code").IsUnique();
-                    b.ToTable("ledger_accounts", "vitacore", t => { t.HasCheckConstraint("CK_ledger_accounts_type", "\"AccountTypeCode\" IN ('ASSET','LIABILITY','EQUITY','INCOME','EXPENSE')"); t.HasCheckConstraint("CK_ledger_accounts_normal_balance", "\"NormalBalanceCode\" (('AccountTypeCode' IN ('ASSET','EXPENSE') AND 'NormalBalanceCode' = 'DEBIT') OR ('AccountTypeCode' IN ('LIABILITY','EQUITY','INCOME') AND 'NormalBalanceCode' = 'CREDIT'))"); });
+                    b.ToTable("ledger_accounts", "vitacore", t => { t.HasCheckConstraint("CK_ledger_accounts_type", "\"AccountTypeCode\" IN ('ASSET','LIABILITY','EQUITY','INCOME','EXPENSE')"); t.HasCheckConstraint("CK_ledger_accounts_normal_balance", "\"NormalBalanceCode\" ((\"AccountTypeCode\" IN ('ASSET','EXPENSE') AND \"NormalBalanceCode\" = 'DEBIT') OR (\"AccountTypeCode\" IN ('LIABILITY','EQUITY','INCOME') AND \"NormalBalanceCode\" = 'CREDIT'))"); });
                 });
 
             modelBuilder.Entity("VitaCore.Domain.Accounting.FiscalPeriod", b =>

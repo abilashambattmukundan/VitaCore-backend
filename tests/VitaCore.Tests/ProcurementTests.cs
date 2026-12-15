@@ -54,7 +54,7 @@ public sealed class ProcurementTests
     {
         var creator = Guid.NewGuid();
         var order = new PurchaseOrder(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            Guid.NewGuid(), "PO-01", new DateOnly(2026, 12, 30), creator, "po-key");
+            Guid.NewGuid(), "PO-01", new DateOnly(2026, 12, 30), creator, "po-key", "INR");
         Assert.Throws<InvalidOperationException>(() => order.UpdateReceiptStatus(false));
         Assert.Throws<InvalidOperationException>(() => order.Issue(creator));
         order.Issue(Guid.NewGuid());

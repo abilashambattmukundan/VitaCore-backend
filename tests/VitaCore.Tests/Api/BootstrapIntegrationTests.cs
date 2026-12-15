@@ -1224,6 +1224,145 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(closePeriod)).StatusCode);
     }
 
+    [Fact]
+    public async Task Procurement_requires_vendor_and_requisition_approval_and_tracks_partial_goods_receipts()
+    {
+        await BootstrapTenantAsync();
+        Guid organizationId;
+        Guid branchId;
+        Guid actorId;
+        string departmentCode;
+        const string reviewerSubject = "integration-procurement-reviewer";
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+            organizationId = (await db.Organizations.SingleAsync()).Id;
+            branchId = (await db.Branches.SingleAsync()).Id;
+            actorId = (await db.ExternalIdentities.SingleAsync()).Id;
+            departmentCode = await db.ClinicalDepartments.Where(x => x.OrganizationId == organizationId &&
+                x.BranchId == branchId && x.IsActive).Select(x => x.DepartmentCode).FirstAsync();
+            var adminMembership = await db.OrganizationMemberships.SingleAsync(x => x.OrganizationId == organizationId);
+            var reviewer = new ExternalIdentity("integration-issuer-tenant", reviewerSubject,
+                "Procurement Reviewer", null);
+            db.ExternalIdentities.Add(reviewer);
+            var reviewerMembership = new OrganizationMembership(reviewer.Id, organizationId, adminMembership.RoleId);
+            db.OrganizationMemberships.Add(reviewerMembership);
+            db.BranchMemberships.Add(new BranchMembership(reviewerMembership.Id, branchId));
+            await db.SaveChangesAsync();
+        }
+
+        var vendorsPath = $"/api/v1/organizations/{organizationId}/procurement/vendors";
+        using var createVendor = CreatePatientRequest(HttpMethod.Post, vendorsPath, organizationId, branchId,
+            new { vendorCode = "SUP-001", legalName = "Sterile Medical Supplies", categoryCode = "MEDICAL",
+                contactName = "Supplier Desk", email = "supplier@example.test", phone = "+91-0000000000" });
+        var vendorResponse = await _client.SendAsync(createVendor);
+        Assert.Equal(HttpStatusCode.Created, vendorResponse.StatusCode);
+        var vendor = await vendorResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var vendorId = vendor.GetProperty("id").GetGuid();
+        Assert.Equal("UNDER_REVIEW", vendor.GetProperty("statusCode").GetString());
+
+        using var selfVendorReview = CreatePatientRequest(HttpMethod.Post,
+            $"{vendorsPath}/{vendorId}/review", organizationId, branchId,
+            new { approve = true, reason = "Self approval." });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(selfVendorReview)).StatusCode);
+
+        using var vendorReview = CreatePatientRequest(HttpMethod.Post,
+            $"{vendorsPath}/{vendorId}/review", organizationId, branchId,
+            new { approve = true, reason = "Supplier documentation and due diligence verified." });
+        vendorReview.Headers.Add("X-Test-Subject", reviewerSubject);
+        var reviewedVendorResponse = await _client.SendAsync(vendorReview);
+        Assert.Equal(HttpStatusCode.OK, reviewedVendorResponse.StatusCode);
+        Assert.Equal("ACTIVE", (await reviewedVendorResponse.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("statusCode").GetString());
+
+        var requisitionsPath = $"/api/v1/organizations/{organizationId}/procurement/requisitions";
+        var requisitionBody = new
+        {
+            requisitionNumber = "REQ-001", departmentCode, purpose = "Emergency ward dressing supplies",
+            requiredBy = new DateOnly(2026, 12, 22),
+            lines = new[] { new { itemDescription = "Sterile dressing pack", quantity = 10m,
+                unitCode = "PACK", estimatedUnitPrice = 25m } }
+        };
+        using var createRequisition = CreatePatientRequest(HttpMethod.Post, requisitionsPath,
+            organizationId, branchId, requisitionBody);
+        createRequisition.Headers.Add("Idempotency-Key", "procurement-req-001");
+        var requisitionResponse = await _client.SendAsync(createRequisition);
+        Assert.Equal(HttpStatusCode.Created, requisitionResponse.StatusCode);
+        var requisition = await requisitionResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var requisitionId = requisition.GetProperty("id").GetGuid();
+
+        using var replayRequisition = CreatePatientRequest(HttpMethod.Post, requisitionsPath,
+            organizationId, branchId, requisitionBody);
+        replayRequisition.Headers.Add("Idempotency-Key", "procurement-req-001");
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(replayRequisition)).StatusCode);
+
+        using var submitRequisition = CreatePatientRequest(HttpMethod.Post,
+            $"{requisitionsPath}/{requisitionId}/submit", organizationId, branchId);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(submitRequisition)).StatusCode);
+
+        using var selfRequisitionReview = CreatePatientRequest(HttpMethod.Post,
+            $"{requisitionsPath}/{requisitionId}/review", organizationId, branchId,
+            new { approve = true, reason = "Self approval." });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(selfRequisitionReview)).StatusCode);
+
+        using var requisitionReview = CreatePatientRequest(HttpMethod.Post,
+            $"{requisitionsPath}/{requisitionId}/review", organizationId, branchId,
+            new { approve = true, reason = "Budget and clinical need approved." });
+        requisitionReview.Headers.Add("X-Test-Subject", reviewerSubject);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(requisitionReview)).StatusCode);
+
+        var ordersPath = $"/api/v1/organizations/{organizationId}/procurement/purchase-orders";
+        var orderBody = new { requisitionId, vendorId, purchaseOrderNumber = "PO-001",
+            expectedDeliveryDate = new DateOnly(2026, 12, 22) };
+        using var createOrder = CreatePatientRequest(HttpMethod.Post, ordersPath, organizationId, branchId, orderBody);
+        createOrder.Headers.Add("Idempotency-Key", "procurement-po-001");
+        var orderResponse = await _client.SendAsync(createOrder);
+        Assert.Equal(HttpStatusCode.Created, orderResponse.StatusCode);
+        var order = await orderResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var orderId = order.GetProperty("id").GetGuid();
+        var orderLineId = order.GetProperty("lines")[0].GetProperty("id").GetGuid();
+        Assert.Equal("DRAFT", order.GetProperty("statusCode").GetString());
+
+        using var issueOrder = CreatePatientRequest(HttpMethod.Post,
+            $"{ordersPath}/{orderId}/issue", organizationId, branchId, new { note = "Purchase order authorized." });
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(issueOrder)).StatusCode);
+
+        var receiptsPath = $"/api/v1/organizations/{organizationId}/procurement/goods-receipts";
+        var firstReceiptBody = new { purchaseOrderId = orderId, receiptNumber = "GRN-001",
+            receivedOn = new DateOnly(2026, 12, 20),
+            lines = new[] { new { purchaseOrderLineId = orderLineId, receivedQuantity = 4m } } };
+        using var firstReceipt = CreatePatientRequest(HttpMethod.Post, receiptsPath, organizationId, branchId, firstReceiptBody);
+        firstReceipt.Headers.Add("Idempotency-Key", "procurement-grn-001");
+        var firstReceiptResponse = await _client.SendAsync(firstReceipt);
+        Assert.Equal(HttpStatusCode.Created, firstReceiptResponse.StatusCode);
+
+        using var replayReceipt = CreatePatientRequest(HttpMethod.Post, receiptsPath, organizationId, branchId, firstReceiptBody);
+        replayReceipt.Headers.Add("Idempotency-Key", "procurement-grn-001");
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(replayReceipt)).StatusCode);
+
+        using var overReceipt = CreatePatientRequest(HttpMethod.Post, receiptsPath, organizationId, branchId,
+            new { purchaseOrderId = orderId, receiptNumber = "GRN-OVER", receivedOn = new DateOnly(2026, 12, 20),
+                lines = new[] { new { purchaseOrderLineId = orderLineId, receivedQuantity = 7m } } });
+        overReceipt.Headers.Add("Idempotency-Key", "procurement-grn-over");
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(overReceipt)).StatusCode);
+
+        using var finalReceipt = CreatePatientRequest(HttpMethod.Post, receiptsPath, organizationId, branchId,
+            new { purchaseOrderId = orderId, receiptNumber = "GRN-002", receivedOn = new DateOnly(2026, 12, 21),
+                lines = new[] { new { purchaseOrderLineId = orderLineId, receivedQuantity = 6m } } });
+        finalReceipt.Headers.Add("Idempotency-Key", "procurement-grn-002");
+        var finalReceiptResponse = await _client.SendAsync(finalReceipt);
+        Assert.Equal(HttpStatusCode.Created, finalReceiptResponse.StatusCode);
+
+        using var listOrders = CreatePatientRequest(HttpMethod.Get, ordersPath, organizationId, branchId);
+        var listedOrders = await (await _client.SendAsync(listOrders)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("RECEIVED", listedOrders[0].GetProperty("statusCode").GetString());
+        Assert.Equal(10m, listedOrders[0].GetProperty("lines")[0].GetProperty("receivedQuantity").GetDecimal());
+
+        using var listRequisitions = CreatePatientRequest(HttpMethod.Get, requisitionsPath, organizationId, branchId);
+        var listedRequisitions = await (await _client.SendAsync(listRequisitions)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("RECEIVED", listedRequisitions[0].GetProperty("statusCode").GetString());
+    }
+
     private static HttpRequestMessage CreatePatientRequest(
         HttpMethod method, string path, Guid organizationId, Guid branchId, object? body = null)
     {

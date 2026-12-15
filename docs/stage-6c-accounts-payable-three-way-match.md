@@ -70,7 +70,7 @@ Still open:
 - Persisted, line-specific exception records and authorized exception resolution; current correction endpoint replaces invoice lines but does not yet retain per-exception resolution history.
 - Configured tolerance rules and tax/rounding policy.
 - Persisted, line-specific exception records and authorized exception resolution.
-- Add currency to purchase orders and validate invoice-to-PO currency consistency. Purchase orders do not currently persist a currency, so the match cannot claim this check yet.
+- New purchase orders now inherit the explicitly configured organization base currency, and invoice matching compares invoice and PO currencies. Legacy purchase orders remain null until reconciled; those invoices stay in exception state.
 - Approved FX workflow for foreign-currency invoices; current journal handoff rejects invoices that differ from the organization base currency.
 - Integration coverage for invoice capture/matching concurrency, journal mapping/SoD, and successful CI on the final latest commit.
 - PostgreSQL integration coverage for concurrent duplicate capture and concurrent over-invoicing, plus successful full CI on the latest commit.

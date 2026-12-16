@@ -707,7 +707,11 @@ public static class ProcurementEndpoints
             var alreadyInvoiced = await db.SupplierInvoiceLines.Where(x => x.PurchaseOrderLineId == poLine.Id &&
                 x.OrganizationId == organizationId && x.BranchId == branch && x.InvoiceId != invoice.Id &&
                 db.SupplierInvoices.Any(inv => inv.Id == x.InvoiceId &&
-                    inv.StatusCode != AccountsPayableStatuses.Cancelled))
+                    (inv.StatusCode is AccountsPayableStatuses.Matched or AccountsPayableStatuses.Approved or AccountsPayableStatuses.JournalReady ||
+                     (inv.StatusCode == AccountsPayableStatuses.Exception &&
+                      !db.SupplierInvoiceMatchExceptions.Any(exception => exception.InvoiceId == inv.Id &&
+                          exception.Code == "RECEIPT_QUANTITY_EXCEEDED" &&
+                          exception.StatusCode == SupplierInvoiceMatchExceptionStatuses.Open))))
                 .SumAsync(x => (decimal?)x.Quantity, ct) ?? 0m;
             if (line.Quantity + alreadyInvoiced > received)
                 exceptions.Add(("RECEIPT_QUANTITY_EXCEEDED", line.LineNumber, $"Invoice line {line.LineNumber} exceeds accepted receipt quantity ({received}).", line.Id));

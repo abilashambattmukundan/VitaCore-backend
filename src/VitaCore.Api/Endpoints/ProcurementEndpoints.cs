@@ -707,7 +707,7 @@ public static class ProcurementEndpoints
             var alreadyInvoiced = await db.SupplierInvoiceLines.Where(x => x.PurchaseOrderLineId == poLine.Id &&
                 x.OrganizationId == organizationId && x.BranchId == branch && x.InvoiceId != invoice.Id &&
                 db.SupplierInvoices.Any(inv => inv.Id == x.InvoiceId &&
-                    (inv.StatusCode is AccountsPayableStatuses.Matched or AccountsPayableStatuses.Approved or AccountsPayableStatuses.JournalReady ||
+                    (inv.StatusCode == AccountsPayableStatuses.Matched || inv.StatusCode == AccountsPayableStatuses.Approved || inv.StatusCode == AccountsPayableStatuses.JournalReady ||
                      (inv.StatusCode == AccountsPayableStatuses.Exception &&
                       !db.SupplierInvoiceMatchExceptions.Any(exception => exception.InvoiceId == inv.Id &&
                           exception.Code == "RECEIPT_QUANTITY_EXCEEDED" &&

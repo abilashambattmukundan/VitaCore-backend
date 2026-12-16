@@ -97,6 +97,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Contains("SUPPLIER_INVOICE.MATCH", permissionCodes);
         Assert.Contains("SUPPLIER_INVOICE.APPROVE", permissionCodes);
         Assert.Contains("SUPPLIER_INVOICE.JOURNAL_HANDOFF", permissionCodes);
+        Assert.Contains("SUPPLIER_INVOICE.EXCEPTION_RESOLVE", permissionCodes);
     }
 
     [Fact]

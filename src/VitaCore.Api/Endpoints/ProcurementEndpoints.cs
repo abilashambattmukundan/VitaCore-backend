@@ -711,7 +711,7 @@ public static class ProcurementEndpoints
                      (inv.StatusCode == AccountsPayableStatuses.Exception &&
                       !db.SupplierInvoiceMatchExceptions.Any(exception => exception.InvoiceId == inv.Id &&
                           exception.Code == "RECEIPT_QUANTITY_EXCEEDED" &&
-                          exception.StatusCode == SupplierInvoiceMatchExceptionStatuses.Open))))
+                          exception.StatusCode == SupplierInvoiceMatchExceptionStatuses.Open)))))
                 .SumAsync(x => (decimal?)x.Quantity, ct) ?? 0m;
             if (line.Quantity + alreadyInvoiced > received)
                 exceptions.Add(("RECEIPT_QUANTITY_EXCEEDED", line.LineNumber, $"Invoice line {line.LineNumber} exceeds accepted receipt quantity ({received}).", line.Id));

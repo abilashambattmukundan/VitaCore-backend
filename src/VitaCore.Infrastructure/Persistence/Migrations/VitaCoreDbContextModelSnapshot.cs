@@ -89,6 +89,34 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     });
                 });
 
+            modelBuilder.Entity("VitaCore.Domain.Procurement.SupplierInvoiceMatchException", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("BranchId").HasColumnType("uuid");
+                    b.Property<string>("Code").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("InvoiceId").HasColumnType("uuid");
+                    b.Property<Guid?>("InvoiceLineId").HasColumnType("uuid");
+                    b.Property<string>("Message").IsRequired().HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<Guid>("OrganizationId").HasColumnType("uuid");
+                    b.Property<string>("ResolutionReason").HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<DateTimeOffset?>("ResolvedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid?>("ResolvedByIdentityId").HasColumnType("uuid");
+                    b.Property<string>("StatusCode").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("OrganizationId");
+                    b.HasIndex("InvoiceLineId");
+                    b.HasIndex("ResolvedByIdentityId");
+                    b.HasIndex("InvoiceId", "StatusCode");
+                    b.ToTable("supplier_invoice_match_exceptions", "vitacore", t =>
+                        {
+                            t.HasCheckConstraint("CK_supplier_invoice_match_exceptions_status", "\"StatusCode\" IN ('OPEN','RESOLVED','SUPERSEDED')");
+                            t.HasCheckConstraint("CK_supplier_invoice_match_exceptions_code", "\"Code\" <> ''");
+                        });
+                });
+
             modelBuilder.Entity("VitaCore.Domain.Procurement.SupplierInvoiceLine", b =>
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");

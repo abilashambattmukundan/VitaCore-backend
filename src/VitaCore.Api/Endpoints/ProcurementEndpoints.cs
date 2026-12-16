@@ -484,8 +484,9 @@ public static class ProcurementEndpoints
             x.Description, x.Quantity, x.UnitCode, x.UnitPrice, x.TaxAmount, x.LineSubtotal }).ToList();
         var exceptions = await db.SupplierInvoiceMatchExceptions.AsNoTracking().Where(x =>
             x.InvoiceId == invoice.Id && x.OrganizationId == invoice.OrganizationId && x.BranchId == invoice.BranchId)
-            .OrderByDescending(x => x.CreatedAtUtc).Select(x => new { x.Id, x.InvoiceLineId, x.Code,
-                x.Message, x.StatusCode, x.ResolvedByIdentityId, x.ResolutionReason, x.ResolvedAtUtc, x.CreatedAtUtc }).ToListAsync(ct);
+            .OrderByDescending(x => x.CreatedAtUtc).Select(x => new { x.Id, x.InvoiceLineId,
+                LineNumber = x.InvoiceLineId.HasValue ? lines.Where(line => line.Id == x.InvoiceLineId.Value).Select(line => (int?)line.LineNumber).FirstOrDefault() : null,
+                x.Code, x.Message, x.StatusCode, x.ResolvedByIdentityId, x.ResolutionReason, x.ResolvedAtUtc, x.CreatedAtUtc }).ToListAsync(ct);
         var vendor = await db.ProcurementVendors.AsNoTracking().Where(x => x.Id == invoice.VendorId)
             .Select(x => x.LegalName).SingleOrDefaultAsync(ct);
         return new { invoice.Id, invoice.VendorId, VendorName = vendor, invoice.PurchaseOrderId,
@@ -635,6 +636,10 @@ public static class ProcurementEndpoints
         var existing = await db.SupplierInvoiceLines.Where(x => x.InvoiceId == invoice.Id &&
             x.OrganizationId == organizationId && x.BranchId == branch).ToListAsync(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var staleExceptions = await db.SupplierInvoiceMatchExceptions.Where(x =>
+            x.InvoiceId == invoice.Id && x.OrganizationId == organizationId && x.BranchId == branch &&
+            x.StatusCode == SupplierInvoiceMatchExceptionStatuses.Open).ToListAsync(ct);
+        foreach (var staleException in staleExceptions) staleException.Supersede();
         db.SupplierInvoiceLines.RemoveRange(existing);
         try
         {

@@ -1399,6 +1399,57 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         using var listRequisitions = CreatePatientRequest(HttpMethod.Get, requisitionsPath, organizationId, branchId);
         var listedRequisitions = await (await _client.SendAsync(listRequisitions)).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("RECEIVED", listedRequisitions[0].GetProperty("statusCode").GetString());
+
+        // Two invoices race for the same accepted receipt quantity. The match operation
+        // must serialize on the PO line so only one invoice can consume the available 10 units.
+        async Task<Guid> CaptureInvoiceAsync(string number, string key, decimal quantity)
+        {
+            using var capture = CreatePatientRequest(HttpMethod.Post,
+                $"/api/v1/organizations/{organizationId}/procurement/invoices",
+                organizationId, branchId,
+                new
+                {
+                    purchaseOrderId = orderId,
+                    invoiceNumber = number,
+                    invoiceDate = new DateOnly(2026, 12, 21),
+                    dueDate = new DateOnly(2027, 1, 20),
+                    currencyCode = "INR",
+                    lines = new[] { new
+                    {
+                        purchaseOrderLineId = orderLineId,
+                        description = "Sterile dressing pack",
+                        quantity,
+                        unitCode = "PACK",
+                        unitPrice = 25m,
+                        taxAmount = 0m
+                    } }
+                });
+            capture.Headers.Add("Idempotency-Key", key);
+            var response = await _client.SendAsync(capture);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        }
+
+        var invoiceAId = await CaptureInvoiceAsync("INV-RACE-A", "supplier-invoice-race-a", 6m);
+        var invoiceBId = await CaptureInvoiceAsync("INV-RACE-B", "supplier-invoice-race-b", 5m);
+
+        using var matchA = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/procurement/invoices/{invoiceAId}/match",
+            organizationId, branchId);
+        matchA.Headers.Add("X-Test-Subject", reviewerSubject);
+        using var matchB = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/procurement/invoices/{invoiceBId}/match",
+            organizationId, branchId);
+        matchB.Headers.Add("X-Test-Subject", reviewerSubject);
+
+        var matchResponses = await Task.WhenAll(_client.SendAsync(matchA), _client.SendAsync(matchB));
+        Assert.All(matchResponses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+        var matchResults = await Task.WhenAll(matchResponses.Select(response =>
+            response.Content.ReadFromJsonAsync<JsonElement>()));
+        Assert.Single(matchResults.Where(result => !result.GetProperty("hasExceptions").GetBoolean()));
+        Assert.Single(matchResults.Where(result => result.GetProperty("hasExceptions").GetBoolean()));
+        Assert.Contains(matchResults, result => result.GetProperty("exceptions").EnumerateArray()
+            .Any(exception => exception.GetProperty("code").GetString() == "RECEIPT_QUANTITY_EXCEEDED"));
     }
 
     private static HttpRequestMessage CreatePatientRequest(

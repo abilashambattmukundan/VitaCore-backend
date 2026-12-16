@@ -482,11 +482,12 @@ public static class ProcurementEndpoints
             .OrderBy(x => x.LineNumber).ToListAsync(ct);
         var lineDtos = lines.Select(x => new { x.Id, x.PurchaseOrderLineId, x.LineNumber,
             x.Description, x.Quantity, x.UnitCode, x.UnitPrice, x.TaxAmount, x.LineSubtotal }).ToList();
-        var exceptions = await db.SupplierInvoiceMatchExceptions.AsNoTracking().Where(x =>
+        var exceptionRows = await db.SupplierInvoiceMatchExceptions.AsNoTracking().Where(x =>
             x.InvoiceId == invoice.Id && x.OrganizationId == invoice.OrganizationId && x.BranchId == invoice.BranchId)
-            .OrderByDescending(x => x.CreatedAtUtc).Select(x => new { x.Id, x.InvoiceLineId,
-                LineNumber = x.InvoiceLineId.HasValue ? lines.Where(line => line.Id == x.InvoiceLineId.Value).Select(line => (int?)line.LineNumber).FirstOrDefault() : null,
-                x.Code, x.Message, x.StatusCode, x.ResolvedByIdentityId, x.ResolutionReason, x.ResolvedAtUtc, x.CreatedAtUtc }).ToListAsync(ct);
+            .OrderByDescending(x => x.CreatedAtUtc).ToListAsync(ct);
+        var exceptions = exceptionRows.Select(x => new { x.Id, x.InvoiceLineId,
+            LineNumber = x.InvoiceLineId.HasValue ? lines.FirstOrDefault(line => line.Id == x.InvoiceLineId.Value)?.LineNumber : null,
+            x.Code, x.Message, x.StatusCode, x.ResolvedByIdentityId, x.ResolutionReason, x.ResolvedAtUtc, x.CreatedAtUtc }).ToList();
         var vendor = await db.ProcurementVendors.AsNoTracking().Where(x => x.Id == invoice.VendorId)
             .Select(x => x.LegalName).SingleOrDefaultAsync(ct);
         return new { invoice.Id, invoice.VendorId, VendorName = vendor, invoice.PurchaseOrderId,

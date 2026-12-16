@@ -3399,6 +3399,15 @@ namespace VitaCore.Infrastructure.Persistence.Migrations
                     b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ApprovedByIdentityId").OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("VitaCore.Domain.Procurement.SupplierInvoiceMatchException", b =>
+                {
+                    b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Organizations.Organization", null).WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Procurement.SupplierInvoice", null).WithMany().HasForeignKey("InvoiceId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("VitaCore.Domain.Procurement.SupplierInvoiceLine", null).WithMany().HasForeignKey("InvoiceLineId").OnDelete(DeleteBehavior.SetNull);
+                    b.HasOne("VitaCore.Domain.Identity.ExternalIdentity", null).WithMany().HasForeignKey("ResolvedByIdentityId").OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("VitaCore.Domain.Procurement.SupplierInvoiceLine", b =>
                 {
                     b.HasOne("VitaCore.Domain.Organizations.Branch", null).WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();

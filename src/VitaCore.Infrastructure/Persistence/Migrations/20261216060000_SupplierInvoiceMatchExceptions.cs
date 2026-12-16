@@ -29,7 +29,7 @@ public sealed class SupplierInvoiceMatchExceptions : Migration
             CONSTRAINT "FK_supplier_invoice_match_exceptions_organizations_OrganizationId" FOREIGN KEY ("OrganizationId") REFERENCES "vitacore"."organizations" ("Id") ON DELETE RESTRICT,
             CONSTRAINT "FK_supplier_invoice_match_exceptions_branches_BranchId" FOREIGN KEY ("BranchId") REFERENCES "vitacore"."branches" ("Id") ON DELETE RESTRICT,
             CONSTRAINT "FK_supplier_invoice_match_exceptions_supplier_invoices_InvoiceId" FOREIGN KEY ("InvoiceId") REFERENCES "vitacore"."supplier_invoices" ("Id") ON DELETE RESTRICT,
-            CONSTRAINT "FK_supplier_invoice_match_exceptions_supplier_invoice_lines_InvoiceLineId" FOREIGN KEY ("InvoiceLineId") REFERENCES "vitacore"."supplier_invoice_lines" ("Id") ON DELETE RESTRICT,
+            CONSTRAINT "FK_supplier_invoice_match_exceptions_supplier_invoice_lines_InvoiceLineId" FOREIGN KEY ("InvoiceLineId") REFERENCES "vitacore"."supplier_invoice_lines" ("Id") ON DELETE SET NULL,
             CONSTRAINT "FK_supplier_invoice_match_exceptions_external_identities_ResolvedByIdentityId" FOREIGN KEY ("ResolvedByIdentityId") REFERENCES "vitacore"."external_identities" ("Id") ON DELETE RESTRICT
         );
         CREATE INDEX "IX_supplier_invoice_match_exceptions_InvoiceId_StatusCode" ON "vitacore"."supplier_invoice_match_exceptions" ("InvoiceId", "StatusCode");

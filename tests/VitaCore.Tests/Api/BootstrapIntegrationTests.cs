@@ -1428,7 +1428,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
                         description = "Sterile dressing pack",
                         quantity,
                         unitCode = "PACK",
-                        unitPrice = 25m,
+                        unitPrice = number is "INV-RESOLVE" or "INV-CORRECT" ? 26m : 25m,
                         taxAmount = 0m
                     } }
                 });

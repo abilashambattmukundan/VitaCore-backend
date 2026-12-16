@@ -1012,6 +1012,12 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             var reviewerMembership = new OrganizationMembership(reviewer.Id, organizationId, adminMembership.RoleId);
             db.OrganizationMemberships.Add(reviewerMembership);
             db.BranchMemberships.Add(new BranchMembership(reviewerMembership.Id, branchId));
+            var resolver = new ExternalIdentity("integration-issuer-tenant", "integration-procurement-resolver",
+                "Procurement Exception Resolver", null);
+            db.ExternalIdentities.Add(resolver);
+            var resolverMembership = new OrganizationMembership(resolver.Id, organizationId, adminMembership.RoleId);
+            db.OrganizationMemberships.Add(resolverMembership);
+            db.BranchMemberships.Add(new BranchMembership(resolverMembership.Id, branchId));
             db.AccountingBaseCurrencies.Add(new AccountingBaseCurrency(organizationId, "INR", actorId));
             await db.SaveChangesAsync();
         }
@@ -1427,7 +1433,32 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
             capture.Headers.Add("Idempotency-Key", key);
             var response = await _client.SendAsync(capture);
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            var capturedId = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            using var replay = CreatePatientRequest(HttpMethod.Post,
+                $"/api/v1/organizations/{organizationId}/procurement/invoices",
+                organizationId, branchId,
+                new
+                {
+                    purchaseOrderId = orderId,
+                    invoiceNumber = number,
+                    invoiceDate = new DateOnly(2026, 12, 21),
+                    dueDate = new DateOnly(2027, 1, 20),
+                    currencyCode = "INR",
+                    lines = new[] { new
+                    {
+                        purchaseOrderLineId = orderLineId,
+                        description = "Sterile dressing pack",
+                        quantity,
+                        unitCode = "PACK",
+                        unitPrice = number == "INV-RESOLVE" ? 26m : 25m,
+                        taxAmount = 0m
+                    } }
+                });
+            replay.Headers.Add("Idempotency-Key", key);
+            var replayResponse = await _client.SendAsync(replay);
+            Assert.Equal(HttpStatusCode.OK, replayResponse.StatusCode);
+            Assert.Equal(capturedId, (await replayResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
+            return capturedId;
         }
 
         var invoiceAId = await CaptureInvoiceAsync("INV-RACE-A", "supplier-invoice-race-a", 6m);
@@ -1450,6 +1481,49 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.Single(matchResults, result => result.GetProperty("hasExceptions").GetBoolean());
         Assert.Contains(matchResults, result => result.GetProperty("exceptions").EnumerateArray()
             .Any(exception => exception.GetProperty("code").GetString() == "RECEIPT_QUANTITY_EXCEEDED"));
+
+        var resolvableInvoiceId = await CaptureInvoiceAsync("INV-RESOLVE", "supplier-invoice-resolve", 1m);
+        using var matchResolvable = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/procurement/invoices/{resolvableInvoiceId}/match",
+            organizationId, branchId);
+        matchResolvable.Headers.Add("X-Test-Subject", reviewerSubject);
+        var resolvableMatch = await _client.SendAsync(matchResolvable);
+        Assert.Equal(HttpStatusCode.OK, resolvableMatch.StatusCode);
+        var resolvableMatchBody = await resolvableMatch.Content.ReadFromJsonAsync<JsonElement>();
+        var priceException = resolvableMatchBody.GetProperty("exceptions").EnumerateArray()
+            .Single(exception => exception.GetProperty("code").GetString() == "UNIT_PRICE_MISMATCH");
+        var exceptionId = priceException.GetProperty("id").GetGuid();
+
+        using var resolvePriceException = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/procurement/invoices/{resolvableInvoiceId}/exceptions/{exceptionId}/resolve",
+            organizationId, branchId, new { reason = "Purchase order price discrepancy verified by finance control." });
+        resolvePriceException.Headers.Add("X-Test-Subject", "integration-procurement-resolver");
+        var resolvedResponse = await _client.SendAsync(resolvePriceException);
+        Assert.Equal(HttpStatusCode.OK, resolvedResponse.StatusCode);
+        var resolvedBody = await resolvedResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("MATCHED", resolvedBody.GetProperty("invoice").GetProperty("statusCode").GetString());
+        Assert.Equal("RESOLVED", resolvedBody.GetProperty("exception").GetProperty("statusCode").GetString());
+
+        var overbilledException = matchResults.Single(result => result.GetProperty("hasExceptions").GetBoolean())
+            .GetProperty("exceptions").EnumerateArray()
+            .Single(exception => exception.GetProperty("code").GetString() == "RECEIPT_QUANTITY_EXCEEDED");
+        var blockedInvoiceId = matchResults.Single(result => result.GetProperty("hasExceptions").GetBoolean())
+            .GetProperty("invoice").GetProperty("id").GetGuid();
+        using var forbiddenOverride = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/procurement/invoices/{blockedInvoiceId}/exceptions/{overbilledException.GetProperty("id").GetGuid()}/resolve",
+            organizationId, branchId, new { reason = "Attempted override of over-received quantity." });
+        forbiddenOverride.Headers.Add("X-Test-Subject", "integration-procurement-resolver");
+        var forbiddenOverrideResponse = await _client.SendAsync(forbiddenOverride);
+        Assert.Equal(HttpStatusCode.Conflict, forbiddenOverrideResponse.StatusCode);
+        Assert.Equal("EXCEPTION_NOT_RESOLVABLE",
+            (await forbiddenOverrideResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        await using var verifyExceptionScope = _factory.Services.CreateAsyncScope();
+        var verifyExceptionDb = verifyExceptionScope.ServiceProvider.GetRequiredService<VitaCoreDbContext>();
+        Assert.True(await verifyExceptionDb.SupplierInvoiceMatchExceptions.AnyAsync(x =>
+            x.InvoiceId == resolvableInvoiceId && x.Code == "UNIT_PRICE_MISMATCH" &&
+            x.StatusCode == SupplierInvoiceMatchExceptionStatuses.Resolved &&
+            x.ResolutionReason == "Purchase order price discrepancy verified by finance control."));
     }
 
     private static HttpRequestMessage CreatePatientRequest(

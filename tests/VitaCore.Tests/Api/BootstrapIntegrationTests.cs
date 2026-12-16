@@ -10,6 +10,7 @@ using VitaCore.Api.Endpoints;
 using VitaCore.Domain.Clinical;
 using VitaCore.Domain.Accounting;
 using VitaCore.Domain.Identity;
+using VitaCore.Domain.Procurement;
 
 namespace VitaCore.Tests.Api;
 

@@ -1452,7 +1452,7 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
                         description = "Sterile dressing pack",
                         quantity,
                         unitCode = "PACK",
-                        unitPrice = number == "INV-RESOLVE" ? 26m : 25m,
+                        unitPrice = number is "INV-RESOLVE" or "INV-CORRECT" ? 26m : 25m,
                         taxAmount = 0m
                     } }
                 });
@@ -1505,6 +1505,41 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         var resolvedBody = await resolvedResponse.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("MATCHED", resolvedBody.GetProperty("invoice").GetProperty("statusCode").GetString());
         Assert.Equal("RESOLVED", resolvedBody.GetProperty("exception").GetProperty("statusCode").GetString());
+
+        var correctionInvoiceId = await CaptureInvoiceAsync("INV-CORRECT", "supplier-invoice-correct", 1m);
+        using var matchForCorrection = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/procurement/invoices/{correctionInvoiceId}/match",
+            organizationId, branchId);
+        matchForCorrection.Headers.Add("X-Test-Subject", reviewerSubject);
+        var correctionMatchResponse = await _client.SendAsync(matchForCorrection);
+        Assert.Equal(HttpStatusCode.OK, correctionMatchResponse.StatusCode);
+        var correctionMatchBody = await correctionMatchResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var oldPriceException = correctionMatchBody.GetProperty("exceptions").EnumerateArray()
+            .Single(exception => exception.GetProperty("code").GetString() == "UNIT_PRICE_MISMATCH");
+        using var correctInvoiceLines = CreatePatientRequest(HttpMethod.Put,
+            $"/api/v1/organizations/{organizationId}/procurement/invoices/{correctionInvoiceId}/lines",
+            organizationId, branchId, new { lines = new[] { new
+            {
+                purchaseOrderLineId = orderLineId, description = "Sterile dressing pack",
+                quantity = 1m, unitCode = "PACK", unitPrice = 25m, taxAmount = 0m
+            } } });
+        var correctedInvoiceResponse = await _client.SendAsync(correctInvoiceLines);
+        Assert.Equal(HttpStatusCode.OK, correctedInvoiceResponse.StatusCode);
+        var correctedInvoiceBody = await correctedInvoiceResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("DRAFT", correctedInvoiceBody.GetProperty("statusCode").GetString());
+        var superseded = correctedInvoiceBody.GetProperty("matchExceptions").EnumerateArray()
+            .Single(exception => exception.GetProperty("id").GetGuid() == oldPriceException.GetProperty("id").GetGuid());
+        Assert.Equal("SUPERSEDED", superseded.GetProperty("statusCode").GetString());
+        Assert.True(superseded.GetProperty("invoiceLineId").ValueKind == JsonValueKind.Null);
+
+        using var rematchCorrected = CreatePatientRequest(HttpMethod.Post,
+            $"/api/v1/organizations/{organizationId}/procurement/invoices/{correctionInvoiceId}/match",
+            organizationId, branchId);
+        rematchCorrected.Headers.Add("X-Test-Subject", reviewerSubject);
+        var correctedMatchResponse = await _client.SendAsync(rematchCorrected);
+        Assert.Equal(HttpStatusCode.OK, correctedMatchResponse.StatusCode);
+        Assert.False((await correctedMatchResponse.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("hasExceptions").GetBoolean());
 
         var overbilledException = matchResults.Single(result => result.GetProperty("hasExceptions").GetBoolean())
             .GetProperty("exceptions").EnumerateArray()

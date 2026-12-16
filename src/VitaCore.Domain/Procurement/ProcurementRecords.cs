@@ -387,6 +387,15 @@ public sealed class SupplierInvoice : Entity
         Version++; MarkUpdated(MatchedAtUtc);
     }
 
+    public void CompleteExceptionResolution(DateTimeOffset? now = null)
+    {
+        if (StatusCode != AccountsPayableStatuses.Exception)
+            throw new InvalidOperationException("Only invoices in exception status can complete exception resolution.");
+        StatusCode = AccountsPayableStatuses.Matched;
+        Version++;
+        MarkUpdated(now ?? DateTimeOffset.UtcNow);
+    }
+
     public void Approve(Guid approverId, string reason, DateTimeOffset? now = null)
     {
         if (StatusCode != AccountsPayableStatuses.Matched)

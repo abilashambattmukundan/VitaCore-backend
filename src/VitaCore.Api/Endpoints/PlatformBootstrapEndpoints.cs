@@ -81,6 +81,7 @@ public static class PlatformBootstrapEndpoints
         ("SUPPLIER_INVOICE.MATCH","Run purchase-order and goods-receipt invoice matching."),
         ("SUPPLIER_INVOICE.APPROVE","Approve fully matched supplier invoices independently."),
         ("SUPPLIER_INVOICE.JOURNAL_HANDOFF","Create a balanced draft accounting journal from an approved supplier invoice."),
+        ("SUPPLIER_INVOICE.EXCEPTION_RESOLVE","Resolve eligible supplier invoice match exceptions with a reason."),
         
     ];
     public static IEndpointRouteBuilder MapPlatformBootstrapEndpoints(this IEndpointRouteBuilder endpoints)

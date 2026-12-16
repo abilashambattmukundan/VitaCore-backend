@@ -1446,8 +1446,8 @@ public sealed class BootstrapIntegrationTests : IClassFixture<IntegrationTestFac
         Assert.All(matchResponses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
         var matchResults = await Task.WhenAll(matchResponses.Select(response =>
             response.Content.ReadFromJsonAsync<JsonElement>()));
-        Assert.Single(matchResults.Where(result => !result.GetProperty("hasExceptions").GetBoolean()));
-        Assert.Single(matchResults.Where(result => result.GetProperty("hasExceptions").GetBoolean()));
+        Assert.Single(matchResults, result => !result.GetProperty("hasExceptions").GetBoolean());
+        Assert.Single(matchResults, result => result.GetProperty("hasExceptions").GetBoolean());
         Assert.Contains(matchResults, result => result.GetProperty("exceptions").EnumerateArray()
             .Any(exception => exception.GetProperty("code").GetString() == "RECEIPT_QUANTITY_EXCEEDED"));
     }

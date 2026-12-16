@@ -1,0 +1,51 @@
+name: VitaCore backend validation
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: vitacore
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d vitacore"
+          --health-interval 5s
+          --health-timeout 5s
+          
+    env:
+      ConnectionStrings__VitaCore: Host=localhost;Port=5432;Database=vitacore;Username=postgres;Password=postgres
+      VITACORE_TEST_CONNECTION: Host=localhost;Port=5432;Database=vitacore_tests;Username=postgres;Password=postgres
+      Authentication__Authority: https://login.microsoftonline.com/common/v2.0
+      Authentication__Audience: api://vitacore-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Create isolated integration-test database
+        run: PGPASSWORD=postgres createdb -h localhost -U postgres vitacore_tests
+      - name: Restore
+        run: dotnet restore VitaCore.sln
+      - name: Build
+        run: dotnet build VitaCore.sln --configuration Release --no-restore
+      - name: Install EF Core CLI
+        run: dotnet tool install --global dotnet-ef --version 10.0.16
+      - name: Test (domain and PostgreSQL API integration)
+        run: dotnet test VitaCore.sln --configuration Release --no-build --logger "trx;LogFileName=vitacore-tests.trx"
+      - name: Validate migration discovery
+        run: dotnet ef migrations list --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj
+      - name: Validate idempotent migration script
+        run: dotnet ef migrations script --idempotent --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj --output /tmp/vitacore-migrations.sql
+      - name: Apply migration to ephemeral PostgreSQL
+        run: dotnet ef database update --project src/VitaCore.Infrastructure/VitaCore.Infrastructure.csproj --startup-project src/VitaCore.Api/VitaCore.Api.csproj
